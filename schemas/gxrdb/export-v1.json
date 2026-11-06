@@ -833,6 +833,17 @@
       "depth_limit"
     ]
   },
+  "jobStates": {
+    "settled": [
+      "ok",
+      "error",
+      "deleted",
+      "failed",
+      "stopped",
+      "skipped"
+    ],
+    "staleSettleDays": 30
+  },
   "wireFormat": {
     "format": "csv",
     "encoding": "UTF8",

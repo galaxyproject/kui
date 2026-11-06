@@ -96,8 +96,18 @@ KUI_CONFIG=/private/path/kui.conf ./collector/kui.sh --gxrdb-only
 ```
 
 The explicit mode does not require legacy monthly collector variables. Normal
-monthly collection continues on its existing path; automatic discovery, pending
-refresh and reconciliation queues follow in the monthly lifecycle step.
+monthly collection continues on its existing path; automatic discovery and
+pending-job refresh follow in the monthly lifecycle step.
+
+Galaxy commits a job's metrics together with its final state and does not move
+a finished job back to an unfinished state, so each job is exported once after
+it settles. The rule is defined in `jobStates` in
+`schemas/gxrdb/export-v1.json`: `ok`, `error`, `deleted`, `failed`, `stopped`
+and `skipped` are settled. Any other job stays on the pending list and is
+re-exported by ID on later runs until it settles or has not been updated for
+30 days. The age limit covers paused jobs and jobs stuck in `new` or
+`deleting`, which rarely change again. On usegalaxy.org this keeps roughly
+15,000 jobs pending in a typical month and about 48,000 in a burst month.
 
 Development sizing targets 50,000-ID ranges, with an independent 50,000-row
 cap, 256 MiB of source/packaged output, 8 GiB of local spool and 32 unaccepted

@@ -46,7 +46,7 @@ class DurableCollection(unittest.TestCase):
         self.collector = g.Collector(self.c, self.api)
         self.bundle = self.root/'spool'/ID
         self.bundle.mkdir(parents=True)
-        self.manifest = {'bundleId': ID, 'observationGeneration': '9007199254740993',
+        self.manifest = {'bundleId': ID, 'observationGeneration': '9007199254740993', 'observedAt': '2026-11-01T00:00:00.000000Z',
                          'selection': {'mode': 'id_list', 'ids': ['1','2']}}
         (self.bundle/'manifest.json').write_text(json.dumps(self.manifest))
         with gzip.open(self.bundle/'jobs-00000.jsonl.gz', 'wt') as f:
@@ -128,6 +128,21 @@ class DurableCollection(unittest.TestCase):
         for value in ['9223372036854775808','01','-1',1,True]:
             with self.assertRaises(ValueError):
                 g.number(value)
+
+
+class SettledStates(unittest.TestCase):
+    def test_finished_and_paused_jobs(self):
+        states = g.contract()['jobStates']
+        observed = '2026-11-01T00:00:00.000000Z'
+        for state in ['ok', 'error', 'deleted', 'failed', 'stopped', 'skipped']:
+            self.assertTrue(g.settled({'state_raw': state}, observed, states), state)
+        for state in ['new', 'queued', 'running', 'resubmitted', 'deleting', 'stop']:
+            self.assertFalse(g.settled({'state_raw': state}, observed, states), state)
+        self.assertFalse(g.settled({'state_raw': 'paused', 'update_time': '2026-10-15T00:00:00.000000Z'}, observed, states))
+        self.assertTrue(g.settled({'state_raw': 'paused', 'update_time': '2026-09-15T00:00:00.000000Z'}, observed, states))
+        self.assertTrue(g.settled({'state_raw': 'new', 'update_time': '2026-09-15T00:00:00.000000Z'}, observed, states))
+        self.assertFalse(g.settled({'state_raw': 'running', 'update_time': '2026-10-25T00:00:00.000000Z'}, observed, states))
+        self.assertFalse(g.settled({'state_raw': 'paused', 'update_time': None}, observed, states))
 
 
 if __name__ == '__main__':

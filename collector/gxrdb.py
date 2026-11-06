@@ -2,6 +2,7 @@
 """Durable bounded job-observation collection. No source SQL or local database."""
 import argparse
 import csv
+from datetime import datetime, timedelta
 import fcntl
 import gzip
 import hashlib
@@ -19,7 +20,6 @@ import time
 import uuid
 
 MAX_INT64 = 9223372036854775807
-TERMINAL = {'ok', 'error', 'deleted'}
 
 
 def canonical(value):
@@ -61,7 +61,7 @@ def configuration(path):
         raise ValueError('invalid_state_directory')
     for key, default, minimum, maximum in [
         ('maxSpoolBytes', 8589934592, 16777216, 21474836480), ('maxOutputBytes', 268435456, 1024, 1073741824),
-        ('maxRows', 50000, 1, 50000), ('maxRangeWidth', 50000, 1, 50000), ('maxPendingBundles', 32, 1, 200), ('maxPendingJobs', 50000, 1, 1000000),
+        ('maxRows', 50000, 1, 50000), ('maxRangeWidth', 50000, 1, 50000), ('maxPendingBundles', 32, 1, 200), ('maxPendingJobs', 200000, 1, 1000000),
         ('maxRuntimeSeconds', 3600, 1, 3600), ('acceptedGraceSeconds', 3600, 0, 604800),
     ]:
         c.setdefault(key, default)
@@ -77,12 +77,27 @@ def configuration(path):
     return c
 
 
+def contract():
+    return json.loads((Path(__file__).parent.parent/'schemas/gxrdb/export-v1.json').read_text())
+
+
+def settled(row, observed_at, states):
+    # Paused jobs and jobs stuck in new/deleting rarely move again. Stop
+    # revisiting any unfinished job that has not been updated for a while.
+    if row['state_raw'] in states['settled']:
+        return True
+    if not row.get('update_time'):
+        return False
+    age = datetime.fromisoformat(observed_at) - datetime.fromisoformat(row['update_time'])
+    return age >= timedelta(days=states['staleSettleDays'])
+
+
 def table_schemas():
-    contract = json.loads((Path(__file__).parent.parent/'schemas/gxrdb/export-v1.json').read_text())
+    contract_definition = contract()
     types = {'uuid':'STRING', 'string':'STRING', 'int64':'INTEGER', 'utc_timestamp':'TIMESTAMP',
              'boolean':'BOOLEAN', 'decimal_text':'STRING', 'json_array_text':'STRING'}
     schemas = {name: [{'name':f['name'], 'type':types[f['type']], 'mode':'NULLABLE' if f['nullable'] else 'REQUIRED'}
-        for f in contract['envelope']+contract['components'][name]['fields']] for name in ['jobs','numeric_metrics']}
+        for f in contract_definition['envelope']+contract_definition['components'][name]['fields']] for name in ['jobs','numeric_metrics']}
     schemas['manifests'] = [{'name':n, 'type':t, 'mode':m} for n,t,m in [
         ('bundle_id','STRING','REQUIRED'),('server_id','STRING','REQUIRED'),('source_epoch','STRING','REQUIRED'),
         ('observation_generation','INTEGER','REQUIRED'),('manifest_json','STRING','REQUIRED'),
@@ -257,6 +272,7 @@ class Collector:
         self.state = json.loads(path.read_text()) if path.exists() else {'version': 1, 'serverId': c['serverId'], 'sourceEpoch': c['sourceEpoch'], 'nextGeneration': '1', 'pending': [], 'pendingJobs': [], 'checkpoint': None}
         if (self.state['serverId'], self.state['sourceEpoch']) != (c['serverId'], c['sourceEpoch']):
             raise ValueError('state_source_identity_mismatch')
+        self.states = contract()['jobStates']
         self.schema = table_schemas()
 
     def save(self):
@@ -341,7 +357,7 @@ class Collector:
             with gzip.open(path, 'rt', newline='') as f:
                 rows = map(json.loads, f)
                 for row in rows:
-                    if row['state_raw'] not in TERMINAL:
+                    if not settled(row, m['observedAt'], self.states):
                         pending.add(row['job_id'])
         if len(pending) > self.c['maxPendingJobs']:
             raise ValueError('pending_jobs_budget_exceeded')

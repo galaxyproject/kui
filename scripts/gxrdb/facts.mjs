@@ -6,7 +6,10 @@ export function covers(manifest, jobId) {
   return `((${jobId}>${manifest}.selection_low AND ${jobId}<=${manifest}.selection_high)
     OR ${jobId} IN UNNEST(${manifest}.selection_ids))`;
 }
-const terminal = "('ok','error','deleted')";
+const { settled: settledStates, staleSettleDays } = contract.jobStates;
+// Same rule as the collector's pending list: unfinished jobs settle once stale.
+const settled = `(j.state_raw IN (${settledStates.map(s => `'${s}'`).join(',')})
+  OR j.update_time <= TIMESTAMP_SUB(o.submitted_at, INTERVAL ${Number(staleSettleDays)} DAY))`;
 export function rebuildSQL(c) {
   const t = id => tableName(c,c.centralDataset,id);
   const jobFields = contract.components.jobs.fields.map(f => f.name);
@@ -66,7 +69,7 @@ export function rebuildSQL(c) {
       SELECT o.bundle_id,j.server_id,j.source_epoch,o.observation_generation,j.part_index,${jobFields.map(f=>`j.${f}`).join(',')},
         j.bundle_id AS content_bundle_id,o.submitted_at AS observed_at,
         DATE_TRUNC(DATE(j.create_time),MONTH) AS created_month,j.bundle_id=o.bundle_id AS is_present,
-        COALESCE(j.state_raw IN ${terminal},FALSE) AS is_terminal,
+        COALESCE(${settled},FALSE) AS is_terminal,
         CASE WHEN j.copied_from_job_id IS NOT NULL THEN 'copied' WHEN j.imported IS TRUE THEN 'imported' WHEN j.imported IS FALSE THEN 'eligible' ELSE 'unknown_copy_marker' END AS compute_eligibility,
         k.runtime AS runtime_seconds,k.slots AS slots_allocated,k.memory AS memory_allocated_mb_raw,
         COALESCE(k.runtime_status,'missing') AS runtime_status,COALESCE(k.slots_status,'missing') AS slots_status,COALESCE(k.memory_status,'missing') AS memory_allocation_status,

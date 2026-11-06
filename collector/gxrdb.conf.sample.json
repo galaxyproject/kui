@@ -12,7 +12,7 @@
   "maxOutputBytes": 268435456,
   "maxSpoolBytes": 8589934592,
   "maxPendingBundles": 32,
-  "maxPendingJobs": 50000,
+  "maxPendingJobs": 200000,
   "maxRuntimeSeconds": 3600,
   "acceptedGraceSeconds": 3600,
   "maximumBytesBilled": "4294967296",
