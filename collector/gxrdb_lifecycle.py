@@ -202,6 +202,12 @@ class Monthly:
             context.update({key: lifecycle[key] for key in ('reexportStart', 'reexportEnd', 'reexportComponents')})
         return context
 
+    def selection_options(self, selection):
+        queue = {'jobs': 'backfill', 'users': 'users', 'job_activity': 'activity'}.get(selection.get('entity'))
+        if queue is None:
+            raise ValueError('unsupported_selection')
+        return self.request_options(queue)
+
     def request_options(self, queue):
         if queue == 'users':
             return {'components': ['users']}

@@ -361,3 +361,19 @@ class Reexport(LifecycleCase):
         self.run_cycle()
         self.assertNotIn('reexportStart',self.c.state['lifecycle'])
         self.assertEqual(self.c.state['lifecycle']['componentsCollected'],['jobs','numeric_metrics','job_states'])
+
+
+class ManualSelection(LifecycleCase):
+    def test_manual_selections_use_the_configured_settings(self):
+        self.config['monthly']['jobComponents']=['jobs','numeric_metrics','job_datasets','dataset_features']
+        self.config['monthly']['activityRangeWidth']=7
+        monthly=Monthly(self.restart().collector)
+        self.assertEqual(monthly.selection_options({'entity':'jobs','mode':'id_list','ids':['2']}),
+                         {'components':['jobs','numeric_metrics','job_datasets','dataset_features']})
+        self.assertEqual(monthly.selection_options({'entity':'users','mode':'id_range','lowExclusive':'0','highInclusive':'1'}),{'components':['users']})
+        activity=monthly.selection_options({'entity':'job_activity','mode':'id_range','lowExclusive':'0','highInclusive':'7'})
+        self.assertEqual((activity['components'],activity['limits']['maxRangeWidth']),(['user_activity'],7))
+        with self.assertRaisesRegex(ValueError,'unsupported_selection'):
+            monthly.selection_options({'entity':'storage','mode':'observation'})
+        self.c.collect({'entity':'jobs','mode':'id_list','ids':['2']},**monthly.selection_options({'entity':'jobs','mode':'id_list','ids':['2']}))
+        self.assertEqual(self.source.requests[-1]['components'],['jobs','numeric_metrics','job_datasets','dataset_features'])

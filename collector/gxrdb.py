@@ -557,8 +557,11 @@ def main():
         # lineage; the original cycle would move collection progress backwards.
         collection = Monthly(collector).context(retry['queue']) if retry['queue'] else None
         collector.collect(retry['selection'], collection, retry['components'], retry['limits'])
+    elif args.selection:
+        selection = json.loads(Path(args.selection).read_text())
+        collector.collect(selection, **Monthly(collector).selection_options(selection))
     else:
-        collector.collect(json.loads(Path(args.selection).read_text()) if args.selection else None)
+        collector.collect(None)
     print(json.dumps({'status': 'awaiting_acceptance' if collector.state['pending'] else 'acknowledged', 'pendingBundles': len(collector.state['pending']), 'pendingJobs': len(collector.state['pendingJobs'])}))
 
 

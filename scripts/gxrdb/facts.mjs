@@ -24,26 +24,29 @@ function familySQL(t) {
       JOIN ${name}_latest l ON r.bundle_id=l.bundle_id AND r.job_id=l.job_id WHERE ${scope('r')};`;
   }
   const same = (a, b, version = 'requested_version') => `${a}.dataset_instance_type=${b}.dataset_instance_type AND ${a}.dataset_instance_id=${b}.dataset_instance_id AND ${a}.requested_version IS NOT DISTINCT FROM ${b}.${version}`;
-  sql += `
-    CREATE TEMP TABLE feature_keys AS SELECT DISTINCT r.dataset_instance_type,r.dataset_instance_id,r.requested_version
-      FROM ${t('retained_dataset_features')} r JOIN todo x ON x.bundle_id=r.bundle_id WHERE ${scope('r')};
-    CREATE TEMP TABLE feature_latest AS SELECT r.dataset_instance_type,r.dataset_instance_id,r.requested_version,r.bundle_id
-      FROM ${t('retained_dataset_features')} r JOIN feature_keys k ON ${same('r', 'k')} WHERE ${scope('r')}
-      QUALIFY ROW_NUMBER() OVER(PARTITION BY r.dataset_instance_type,r.dataset_instance_id,r.requested_version ORDER BY r.observation_generation DESC)=1;`;
+  // Every bundle that requested either feature component has a dataset_features
+  // row per linked instance; numeric counts are replaced only from bundles that
+  // requested them, so a features-only refresh keeps earlier counts.
   for (const name of ['dataset_features', 'dataset_numeric_features']) {
     const fields = columns(name);
     sql += `
-    DELETE FROM ${t(`fact_${name}`)} f WHERE ${scope('f')} AND EXISTS(SELECT 1 FROM feature_keys k WHERE ${same('f', 'k')});
+    CREATE TEMP TABLE ${name}_keys AS SELECT DISTINCT r.dataset_instance_type,r.dataset_instance_id,r.requested_version
+      FROM ${t('retained_dataset_features')} r JOIN todo x ON x.bundle_id=r.bundle_id WHERE ${scope('r')} AND ${requested('x', name)};
+    CREATE TEMP TABLE ${name}_latest AS SELECT r.dataset_instance_type,r.dataset_instance_id,r.requested_version,r.bundle_id
+      FROM ${t('retained_dataset_features')} r JOIN ${name}_keys k ON ${same('r', 'k')}
+      JOIN ${t('retained_manifests')} o ON o.bundle_id=r.bundle_id WHERE ${scope('r')} AND ${requested('o', name)}
+      QUALIFY ROW_NUMBER() OVER(PARTITION BY r.dataset_instance_type,r.dataset_instance_id,r.requested_version ORDER BY r.observation_generation DESC)=1;
+    DELETE FROM ${t(`fact_${name}`)} f WHERE ${scope('f')} AND EXISTS(SELECT 1 FROM ${name}_keys k WHERE ${same('f', 'k')});
     INSERT INTO ${t(`fact_${name}`)} (${fields.join(',')},revision_id)
       SELECT ${fields.map(f => `r.${f}`).join(',')},@revision FROM ${t(`retained_${name}`)} r
-      JOIN feature_latest l ON r.bundle_id=l.bundle_id AND ${same('r', 'l')} WHERE ${scope('r')};`;
+      JOIN ${name}_latest l ON r.bundle_id=l.bundle_id AND ${same('r', 'l')} WHERE ${scope('r')};`;
   }
   sql += `
     DELETE FROM ${t('fact_job_io')} WHERE ${scope()} AND job_id IN (SELECT job_id FROM job_datasets_jobs);
     INSERT INTO ${t('fact_job_io')}
     WITH links AS (
       SELECT l.job_id,l.direction,l.dataset_id,l.resolution_status,f.total_size FROM ${t('fact_job_datasets')} l
-      LEFT JOIN ${t('fact_dataset_features')} f ON ${scope('f')} AND f.dataset_instance_type=l.dataset_instance_type
+      LEFT JOIN ${t('retained_dataset_features')} f ON ${scope('f')} AND f.bundle_id=l.bundle_id AND f.dataset_instance_type=l.dataset_instance_type
         AND f.dataset_instance_id=l.dataset_instance_id AND f.requested_version IS NOT DISTINCT FROM l.dataset_version
       WHERE ${scope('l')} AND l.job_id IN (SELECT job_id FROM job_datasets_jobs)
     ), datasets AS (

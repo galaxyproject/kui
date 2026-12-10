@@ -96,3 +96,12 @@ test('dataset components need their parents and match the bundle links',()=>{
   assert.match(rebuild,/f\.requested_version IS NOT DISTINCT FROM l\.dataset_version/);
   assert.match(rebuild,/COUNTIF\(resolution_status='missing_reference'\) AS missing/);
 });
+
+test('job sizes come from the links bundle and numeric counts only from bundles that requested them',()=>{
+  const sql=rebuildSQL(c);
+  assert.match(sql,/LEFT JOIN `[^`]+\.retained_dataset_features` f ON server_id=@server AND source_epoch=@epoch AND f\.bundle_id=l\.bundle_id|LEFT JOIN `[^`]+\.retained_dataset_features` f ON f\.server_id=@server AND f\.source_epoch=@epoch AND f\.bundle_id=l\.bundle_id/);
+  assert.doesNotMatch(sql,/LEFT JOIN `[^`]+\.fact_dataset_features`/);
+  assert.match(sql,/CREATE TEMP TABLE dataset_numeric_features_keys AS [\s\S]*?'dataset_numeric_features' IN UNNEST\(JSON_VALUE_ARRAY\(x\.manifest_json/);
+  assert.match(sql,/CREATE TEMP TABLE dataset_numeric_features_latest AS [\s\S]*?'dataset_numeric_features' IN UNNEST\(JSON_VALUE_ARRAY\(o\.manifest_json/);
+  assert.match(sql,/DELETE FROM `[^`]+\.fact_dataset_numeric_features` f WHERE [^;]*dataset_numeric_features_keys/);
+});

@@ -174,7 +174,8 @@ A rejected bundle requires diagnosis followed by explicit fresh extraction:
 python3 collector/gxrdb.py /private/path/gxrdb.json --retry-rejected BUNDLE_UUID
 ```
 
-The retry keeps the original components, limits and queue, with a new bundle
+A `--selection` correction uses the configured components and limits for its
+selection (`monthly.jobComponents` for jobs). The retry keeps the original components, limits and queue, with a new bundle
 ID and generation and the current cycle's collection lineage. The rejected
 files remain archived locally. Do not edit completed bundles.
 
@@ -207,7 +208,9 @@ bundle that requested the component, including an empty set) and
 
 Dataset links replace a job's links like state history. `fact_dataset_features`
 and `fact_dataset_numeric_features` keep the newest observation per dataset
-instance and requested version. `fact_job_io` has one row per job and direction
+instance and requested version; numeric counts are replaced only by bundles
+that requested them. Sizes in `fact_job_io` come from the same bundle as the
+job's links, so replaying bundles in any grouping gives the same totals. `fact_job_io` has one row per job and direction
 for jobs with dataset links: links, missing references, distinct datasets and
 their total, known and maximum logical size (`dataset.total_size`). The count
 and totals are null when a reference is missing or a size is unknown; a job
