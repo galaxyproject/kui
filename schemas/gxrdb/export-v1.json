@@ -858,6 +858,7 @@
     ],
     "resolution_status": [
       "resolved",
+      "not_provided",
       "missing_reference",
       "unsupported_relationship",
       "cycle",

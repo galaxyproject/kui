@@ -52,7 +52,7 @@ function familySQL(t) {
       SELECT job_id,direction,COUNT(*) AS datasets,COUNTIF(total_size IS NULL) AS unknown_sizes,SUM(total_size) AS known_bytes,MAX(total_size) AS max_bytes
       FROM datasets GROUP BY job_id,direction
     ), link_counts AS (
-      SELECT job_id,direction,COUNT(*) AS links,COUNTIF(resolution_status!='resolved') AS missing FROM links GROUP BY job_id,direction
+      SELECT job_id,direction,COUNT(*) AS links,COUNTIF(resolution_status='missing_reference') AS missing FROM links GROUP BY job_id,direction
     ), base AS (SELECT job_id,direction FROM job_datasets_jobs CROSS JOIN UNNEST(['input','output']) AS direction)
     SELECT @server,@epoch,b.job_id,b.direction,COALESCE(r.links,0),COALESCE(r.missing,0),
       IF(COALESCE(r.missing,0)=0,COALESCE(s.datasets,0),NULL),COALESCE(s.datasets,0),COALESCE(s.unknown_sizes,0),

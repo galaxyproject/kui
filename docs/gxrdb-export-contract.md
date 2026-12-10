@@ -51,8 +51,12 @@ floor. Failure evidence is decoded inside PostgreSQL and needs PostgreSQL 16 or
 later; older servers report the component unsupported.
 
 `job_datasets` lists every input and output link of ordinary and library
-datasets, including links whose dataset no longer exists
-(`missing_reference`). For collection inputs Galaxy also records each element
+datasets. A link whose dataset no longer exists is `missing_reference`; an
+optional input left empty is `not_provided` and does not make totals unknown.
+Roles are the tool's names; element identifiers Galaxy appends for discovered
+outputs (`__new_primary_file_NAME|…__`) and adapted inputs
+(`NAME|__adapter_part__|…`) are removed, because they can be sample labels.
+A `dbkey` of `?`, `["?"]` or an empty list is `unspecified`. For collection inputs Galaxy also records each element
 as an ordinary input link, sometimes more than once; output collections shared
 by mapped jobs are not counted, only each job's own outputs. `dataset_features`
 has one row per linked dataset instance and requested version: an input's

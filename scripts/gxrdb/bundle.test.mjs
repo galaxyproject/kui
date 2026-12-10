@@ -94,4 +94,5 @@ test('dataset components need their parents and match the bundle links',()=>{
   const rebuild=rebuildSQL(c);
   assert.match(rebuild,/DELETE FROM `[^`]+\.fact_job_io` WHERE server_id=@server AND source_epoch=@epoch AND job_id IN \(SELECT job_id FROM job_datasets_jobs\)/);
   assert.match(rebuild,/f\.requested_version IS NOT DISTINCT FROM l\.dataset_version/);
+  assert.match(rebuild,/COUNTIF\(resolution_status='missing_reference'\) AS missing/);
 });
