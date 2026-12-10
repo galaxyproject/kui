@@ -69,6 +69,17 @@ Two further queues are off by default and enabled in `monthly.families`:
   with `activityMaxRows` (2,000,000) and `activityMaxRuntimeSeconds` (1,800)
   limits. Budget: four bundles and 50 minutes per run.
 
+When `monthly.jobComponents` gains components after jobs were collected, a
+one-time `reexport` queue (32 bundles and 50 minutes per run) walks the
+collected range again with the new set, once the backfill has finished. Its
+progress travels in the bundle lineage like the other queues. When it reaches
+the end, the new set is recorded as collected and the queue stops.
+
+With all seven job components, a 50,000-ID bundle on usegalaxy.org is about
+510 MB of uncompressed JSON Lines and its two dataset-feature statements take
+about 95 s on a warm cache. Use `maxRangeWidth` 25000 and `maxOutputBytes`
+536870912 (512 MiB) there; activity can use `activityRangeWidth` 1000000.
+
 `monthly.jobComponents` (default `jobs`, `numeric_metrics`) adds `job_states`,
 `failure_evidence`, `job_datasets`, `dataset_features` and
 `dataset_numeric_features` to job bundles. Metrics cannot be omitted, and each

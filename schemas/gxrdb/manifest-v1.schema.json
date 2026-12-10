@@ -369,6 +369,7 @@
             "discovery",
             "pending",
             "backfill",
+            "reexport",
             "users",
             "activity"
           ]
@@ -412,6 +413,44 @@
         "activityEnd": {
           "type": "string",
           "format": "int64"
+        },
+        "reexportStart": {
+          "type": "string",
+          "format": "int64"
+        },
+        "reexportEnd": {
+          "type": "string",
+          "format": "int64"
+        },
+        "componentsCollected": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "jobs",
+              "numeric_metrics",
+              "job_states",
+              "failure_evidence",
+              "job_datasets",
+              "dataset_features",
+              "dataset_numeric_features"
+            ]
+          }
+        },
+        "reexportComponents": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "jobs",
+              "numeric_metrics",
+              "job_states",
+              "failure_evidence",
+              "job_datasets",
+              "dataset_features",
+              "dataset_numeric_features"
+            ]
+          }
         }
       }
     }

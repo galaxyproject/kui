@@ -5,16 +5,18 @@ import subprocess
 import time
 
 
-QUEUES = ('discovery', 'pending', 'backfill', 'users', 'activity')
+QUEUES = ('discovery', 'pending', 'backfill', 'reexport', 'users', 'activity')
 FAMILY_QUEUES = ('users', 'activity')
 DEFAULT_BUDGETS = {
     'discovery': {'bundles': 16, 'seconds': 1800, 'queryBytes': 2147483648},
     'pending': {'bundles': 4, 'seconds': 600, 'queryBytes': 1073741824},
     'backfill': {'bundles': 32, 'seconds': 3000, 'queryBytes': 2147483648},
+    'reexport': {'bundles': 32, 'seconds': 3000, 'queryBytes': 2147483648},
     'users': {'bundles': 8, 'seconds': 600, 'queryBytes': 1073741824},
     'activity': {'bundles': 4, 'seconds': 3000, 'queryBytes': 2147483648},
 }
-WATERMARKS = {'discovery': 'watermark', 'backfill': 'backfillWatermark', 'users': 'usersWatermark', 'activity': 'activityWatermark'}
+WATERMARKS = {'discovery': 'watermark', 'backfill': 'backfillWatermark', 'reexport': 'reexportWatermark',
+              'users': 'usersWatermark', 'activity': 'activityWatermark'}
 JOB_COMPONENTS = ('jobs', 'numeric_metrics', 'job_states', 'failure_evidence', 'job_datasets', 'dataset_features', 'dataset_numeric_features')
 REQUIRED_JOB_COMPONENTS = ('jobs', 'numeric_metrics')
 LIMITS = {'activityRangeWidth': (500000, 1000000), 'activityMaxRows': (2000000, 5000000), 'activityMaxRuntimeSeconds': (1800, 3600)}
@@ -93,6 +95,12 @@ def apply_observation(state, manifest, pending_rows):
             lifecycle['cycle']['usersHigh'] = context['usersTarget']
         if 'activityStart' in context and 'activityStart' not in lifecycle:
             lifecycle.update(activityStart=context['activityStart'], activityEnd=context['activityEnd'], activityWatermark=context['activityStart'])
+        # Delayed bundles carry an older, smaller set; the collected set only grows.
+        if set(context.get('componentsCollected', [])) > set(lifecycle.get('componentsCollected', [])):
+            lifecycle['componentsCollected'] = context['componentsCollected']
+        if 'reexportStart' in context and 'reexportStart' not in lifecycle:
+            lifecycle.update(reexportStart=context['reexportStart'], reexportEnd=context['reexportEnd'],
+                             reexportWatermark=context['reexportStart'], reexportComponents=context['reexportComponents'])
     selection = manifest['selection']
     if selection['entity'] != 'jobs':
         if context:
@@ -116,11 +124,22 @@ def apply_observation(state, manifest, pending_rows):
     state['pendingJobs'] = sorted(pending, key=int)
     if context:
         queue = context['queue']
+        if queue == 'reexport' and 'reexportStart' not in lifecycle:
+            return
         if queue == 'pending':
             done = set(lifecycle['cycle']['pendingDone']) | set(selection['ids'])
             lifecycle['cycle']['pendingDone'] = sorted(done, key=int)
         else:
             advance(lifecycle, queue, selection['lowExclusive'], selection['highInclusive'])
+        finish_reexport(lifecycle)
+
+
+def finish_reexport(lifecycle):
+    if 'reexportStart' in lifecycle and int(lifecycle['reexportWatermark']) >= int(lifecycle['reexportEnd']):
+        lifecycle['componentsCollected'] = lifecycle['reexportComponents']
+        for key in ('reexportStart', 'reexportEnd', 'reexportWatermark', 'reexportComponents'):
+            del lifecycle[key]
+        lifecycle['ranges'].pop('reexport', None)
 
 
 def same_time(a, b):
@@ -178,11 +197,16 @@ class Monthly:
             context['usersTarget'] = current['usersHigh']
         if 'activityStart' in lifecycle:
             context.update(activityStart=lifecycle['activityStart'], activityEnd=lifecycle['activityEnd'])
+        context['componentsCollected'] = lifecycle.get('componentsCollected', list(REQUIRED_JOB_COMPONENTS))
+        if 'reexportStart' in lifecycle:
+            context.update({key: lifecycle[key] for key in ('reexportStart', 'reexportEnd', 'reexportComponents')})
         return context
 
     def request_options(self, queue):
         if queue == 'users':
             return {'components': ['users']}
+        if queue == 'reexport':
+            return {'components': self.collector.state['lifecycle']['reexportComponents']}
         if queue == 'activity':
             return {'components': ['user_activity'], 'limits': {'maxRangeWidth': self.policy['activityRangeWidth'],
                 'maxRows': self.policy['activityMaxRows'],
@@ -211,6 +235,8 @@ class Monthly:
             end = current['high']
         elif queue == 'backfill':
             end = lifecycle['backfillEnd']
+        elif queue == 'reexport':
+            end = lifecycle.get('reexportEnd')
         elif queue == 'users':
             entity, end = 'users', current.get('usersHigh')
         else:
@@ -252,6 +278,7 @@ class Monthly:
             initialize(c.state, {'floor': self.policy['jobFloor'], 'cycle': month,
                 'cutoff': bounds['createdBefore'], 'target': high, 'discoveryBase': high,
                 'backfillStart': str(start), 'backfillEnd': high})
+            c.state['lifecycle']['componentsCollected'] = self.policy['jobComponents']
             c.save()
         lifecycle = c.state['lifecycle']
         current = lifecycle['cycle']
@@ -272,6 +299,12 @@ class Monthly:
             end = int(lifecycle['discoveryBase'])
             start = min(max(0, int(floor_id)-1-self.policy['floorMarginIds']), end) if floor_id else end
             lifecycle.update(activityStart=str(start), activityEnd=str(end), activityWatermark=str(start))
+            c.save()
+        collected = lifecycle.setdefault('componentsCollected', list(REQUIRED_JOB_COMPONENTS))
+        backfilled = int(lifecycle['backfillWatermark']) >= int(lifecycle['backfillEnd'])
+        if 'reexportStart' not in lifecycle and backfilled and not set(self.policy['jobComponents']) <= set(collected):
+            lifecycle.update(reexportStart=lifecycle['backfillStart'], reexportEnd=lifecycle['watermark'],
+                             reexportWatermark=lifecycle['backfillStart'], reexportComponents=self.policy['jobComponents'])
             c.save()
         results = {q:{'submitted':0,'status':'not_run'} for q in QUEUES}
         for queue in QUEUES:
@@ -326,6 +359,8 @@ class Monthly:
                 'backfillStart':lifecycle['backfillStart'], 'discoveryWatermark': lifecycle['watermark'],
                 'discoveryTarget': lifecycle['cycle']['high'],
                 'backfillWatermark': lifecycle['backfillWatermark'], 'backfillEnd': lifecycle['backfillEnd'],
+                'componentsCollected': lifecycle.get('componentsCollected'),
+                'reexportWatermark': lifecycle.get('reexportWatermark'), 'reexportEnd': lifecycle.get('reexportEnd'),
                 'usersWatermark': lifecycle.get('usersWatermark', '0'), 'usersTarget': lifecycle['cycle'].get('usersHigh'),
                 'activityWatermark': lifecycle.get('activityWatermark'), 'activityEnd': lifecycle.get('activityEnd'),
                 'pendingByMonth': months}

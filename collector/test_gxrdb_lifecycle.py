@@ -20,6 +20,7 @@ class Source:
         self.now = '2026-11-01T01:30:00Z'
         self.jobs = {}
         self.users = {}
+        self.requests = []
 
     def popen(self, args, **kwargs):
         request = json.loads(Path(args[-2]).read_text())
@@ -29,7 +30,7 @@ class Source:
             return self.family(request, output)
         ids = set(selection['ids']) if selection['mode']=='id_list' else {
             x for x in self.jobs if int(selection['lowExclusive'])<int(x)<=int(selection['highInclusive'])}
-        rows = {'jobs':[], 'numeric_metrics':[]}
+        rows = {name:[] for name in request.get('components', ['jobs','numeric_metrics'])}
         schemas = g.table_schemas()
         components = {}
         for identity in sorted(ids,key=int):
@@ -48,8 +49,9 @@ class Source:
                 writer = csv.DictWriter(f,fields,lineterminator='\n');writer.writeheader();writer.writerows(data)
         cap = {'formatVersion':1,'galaxyRelease':'26.2','postgresqlVersion':'17.2','gxadminVersion':'test','exporterBuild':'test',
                'timestampInterpretation':'UTC','components':components,'numericMetricAllowList':[],'textMetrics':[]}
-        g.atomic(output/'metadata.json',{'formatVersion':1,'selection':selection,'observedAt':self.now,'snapshotId':'1:2:',
+        g.atomic(output/'metadata.json',{'formatVersion':1,'selection':selection,'components':list(rows),'observedAt':self.now,'snapshotId':'1:2:',
             'capabilities':cap,'rows':{k:len(v) for k,v in rows.items()}})
+        self.requests.append(request)
         return type('Process',(),{'wait':lambda self,**kwargs:0})()
 
 
@@ -318,3 +320,44 @@ class FamilyQueues(LifecycleCase):
         self.assertEqual(result['queues']['users'],{'submitted':0,'status':'disabled'})
         self.assertEqual(result['queues']['activity'],{'submitted':0,'status':'disabled'})
         self.assertNotIn('activityStart',self.c.state['lifecycle'])
+
+
+class Reexport(LifecycleCase):
+    def accept_and_run(self, month='11', high='4'):
+        self.api.accept()
+        return self.run_cycle(month, high)
+
+    def test_new_job_components_reexport_the_collected_range_once(self):
+        self.config['monthly']['backfill']['bundles']=8
+        self.run_cycle();self.accept_and_run()
+        lifecycle=self.c.state['lifecycle']
+        self.assertEqual((lifecycle['backfillWatermark'],lifecycle['componentsCollected']),('4',['jobs','numeric_metrics']))
+        self.assertNotIn('reexportStart',lifecycle)
+        self.config['monthly']['jobComponents']=['jobs','numeric_metrics','job_states']
+        self.source.requests.clear()
+        result=self.run_cycle()
+        self.assertEqual(result['queues']['reexport']['status'],'awaiting_acceptance')
+        reexports=[r for r in self.source.requests if r['selection']['entity']=='jobs']
+        self.assertEqual([(r['selection']['lowExclusive'],r['selection']['highInclusive'],r['components']) for r in reexports],
+            [('0','2',['jobs','numeric_metrics','job_states']),('2','4',['jobs','numeric_metrics','job_states'])])
+        saved=json.loads((self.root/'state.json').read_text())
+        self.assertEqual(saved['lifecycle']['reexportEnd'],'4')
+        (self.root/'state.json').unlink()
+        self.api.accept(high='2')
+        self.restart();Monthly(self.c).restore()
+        restored=self.c.state['lifecycle']
+        self.assertEqual((restored['reexportStart'],restored['reexportWatermark'],restored['reexportEnd']),('0','2','4'))
+        # The unaccepted (2, 4] bundle is replayed under a new generation after the state loss.
+        self.accept_and_run();self.accept_and_run()
+        lifecycle=self.c.state['lifecycle']
+        self.assertEqual(lifecycle['componentsCollected'],['jobs','numeric_metrics','job_states'])
+        self.assertNotIn('reexportStart',lifecycle)
+        self.source.requests.clear()
+        self.run_cycle()
+        self.assertEqual([r for r in self.source.requests if r['selection']['mode']=='id_range'],[])
+
+    def test_reexport_waits_for_the_backfill(self):
+        self.config['monthly']['jobComponents']=['jobs','numeric_metrics','job_states']
+        self.run_cycle()
+        self.assertNotIn('reexportStart',self.c.state['lifecycle'])
+        self.assertEqual(self.c.state['lifecycle']['componentsCollected'],['jobs','numeric_metrics','job_states'])
