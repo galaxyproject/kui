@@ -119,7 +119,8 @@ function averageChange(key: MetricKey) {
   const current = average(series(rows.value, key));
   const prior = average(series(sliceRange(props.snapshot.months, window.from, window.to), key));
   const change = percentChange(current, prior);
-  return change === null ? null : { percent: change, label: `vs prior ${window.length} mo` };
+  if (change === null) return null;
+  return { percent: change, label: `vs avg. ${monthLabel(window.from)}–${monthLabel(window.to)}` };
 }
 
 // Not a cumulative counter but a point-in-time inventory, so it keeps its

@@ -5,7 +5,7 @@ import { signedPercent } from '../../lib/format';
 const props = defineProps<{
   /** Relative change; null hides the chip entirely rather than showing a placeholder. */
   percent: number | null;
-  /** Names the baseline, e.g. 'vs Jul 2025' or 'vs prior 25 mo'. */
+  /** Names the baseline, e.g. 'vs Jul 2025' or 'vs avg. Sep 2022–Sep 2024'. */
   label: string;
 }>();
 
