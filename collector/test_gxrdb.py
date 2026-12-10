@@ -146,3 +146,11 @@ class SettledStates(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BigQueryDeadline(unittest.TestCase):
+    def test_bq_timeout_at_the_run_deadline_is_a_budget_stop(self):
+        api = g.BigQuery({'projectId': 'p', 'location': 'US', 'maxRuntimeSeconds': 3600, 'maximumBytesBilled': '1'})
+        with patch.object(g.subprocess, 'run', side_effect=g.subprocess.TimeoutExpired('bq', 1)):
+            with self.assertRaisesRegex(ValueError, 'run_budget_exceeded'):
+                api.job('gxrdb_example')

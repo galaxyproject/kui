@@ -124,8 +124,11 @@ class BigQuery:
             '--project_id='+self.c['projectId'], '--location='+self.c['location']]
         if job_id:
             cmd += ['--job_id='+job_id]
-        return subprocess.run(cmd + args, capture_output=True, text=True,
-            timeout=max(1, self.deadline-time.monotonic()))
+        try:
+            return subprocess.run(cmd + args, capture_output=True, text=True,
+                timeout=max(1, self.deadline-time.monotonic()))
+        except subprocess.TimeoutExpired:
+            raise ValueError('run_budget_exceeded') from None
 
     def job(self, job_id):
         result = self.command(['show', '-j', job_id])
