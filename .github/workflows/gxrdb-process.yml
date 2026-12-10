@@ -1,6 +1,10 @@
 name: Process gxrdb development data
 
 on:
+  # Daily, so bundles from daily site collection runs (and backfill) are
+  # accepted promptly; an idle run costs only BigQuery's minimum query charges.
+  schedule:
+    - cron: '0 6 * * *'
   workflow_dispatch:
 
 permissions:

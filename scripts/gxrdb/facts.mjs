@@ -1,16 +1,9 @@
+import { progressSQL } from './progress.mjs';
 import { randomUUID } from 'node:crypto';
 import { tableName } from './lib.mjs';
-import { contract, definitions } from './bundle.mjs';
+import { contract, definitions, settledSQL } from './bundle.mjs';
 
-export function covers(manifest, jobId) {
-  return `((${jobId}>${manifest}.selection_low AND ${jobId}<=${manifest}.selection_high)
-    OR ${jobId} IN UNNEST(${manifest}.selection_ids))`;
-}
-const { settled: settledStates, staleSettleDays } = contract.jobStates;
-// Same rule as the collector's pending list: unfinished jobs settle once stale.
-const settled = `(j.state_raw IN (${settledStates.map(s => `'${s}'`).join(',')})
-  OR j.update_time <= TIMESTAMP_SUB(o.submitted_at, INTERVAL ${Number(staleSettleDays)} DAY))`;
-export function rebuildSQL(c) {
+export function rebuildSQL(c, progress = null) {
   const t = id => tableName(c,c.centralDataset,id);
   const jobFields = contract.components.jobs.fields.map(f => f.name);
   const factFields = definitions.tables['central.fact_jobs'].schema.fields.map(f=>f.name).join(',');
@@ -33,10 +26,10 @@ export function rebuildSQL(c) {
   DELETE FROM ${t('applied_bundles')} WHERE FALSE;
   CREATE TEMP TABLE todo AS SELECT m.* FROM ${t('retained_manifests')} m
     WHERE server_id=@server AND source_epoch=@epoch AND NOT EXISTS(SELECT 1 FROM ${t('applied_bundles')} a WHERE a.bundle_id=m.bundle_id)
-    ORDER BY observation_generation LIMIT ${c.maximumBundlesPerRun};
+    ORDER BY observation_generation;
   IF (SELECT COUNT(*) FROM todo)>0 THEN
     CREATE TEMP TABLE changed_ids AS SELECT DISTINCT j.job_id FROM ${t('retained_jobs')} j
-      WHERE j.server_id=@server AND j.source_epoch=@epoch AND EXISTS(SELECT 1 FROM todo x WHERE x.server_id=j.server_id AND x.source_epoch=j.source_epoch AND ${covers('x','j.job_id')});
+      WHERE j.server_id=@server AND j.source_epoch=@epoch AND EXISTS(SELECT 1 FROM todo x WHERE x.bundle_id=j.bundle_id);
     SET affected_months=(SELECT IFNULL(ARRAY_AGG(DISTINCT DATE_TRUNC(DATE(j.create_time),MONTH) IGNORE NULLS),ARRAY<DATE>[])
       FROM ${t('retained_jobs')} j JOIN changed_ids USING(job_id) WHERE j.server_id=@server AND j.source_epoch=@epoch);
     SET rebuild_null=EXISTS(SELECT 1 FROM ${t('retained_jobs')} j JOIN changed_ids USING(job_id) WHERE j.server_id=@server AND j.source_epoch=@epoch AND j.create_time IS NULL);
@@ -48,12 +41,8 @@ export function rebuildSQL(c) {
       SELECT j.* FROM ${t('retained_jobs')} j JOIN known_ids USING(job_id)
       WHERE j.server_id=@server AND j.source_epoch=@epoch
       QUALIFY ROW_NUMBER() OVER(PARTITION BY j.job_id ORDER BY j.observation_generation DESC)=1
-    ), covering AS (
-      SELECT k.job_id,m.* FROM known_ids k JOIN ${t('retained_manifests')} m ON m.server_id=k.server_id AND m.source_epoch=k.source_epoch AND ${covers('m','k.job_id')}
-      WHERE m.server_id=@server AND m.source_epoch=@epoch
-      QUALIFY ROW_NUMBER() OVER(PARTITION BY k.job_id ORDER BY m.observation_generation DESC)=1
     ), metrics AS (
-      SELECT n.* FROM ${t('retained_numeric_metrics')} n JOIN covering o ON n.bundle_id=o.bundle_id AND n.job_id=o.job_id
+      SELECT n.* FROM ${t('retained_numeric_metrics')} n JOIN last_content j ON n.bundle_id=j.bundle_id AND n.job_id=j.job_id
       WHERE n.server_id=@server AND n.source_epoch=@epoch
     ), canonical_metrics AS (
       SELECT * FROM metrics
@@ -68,17 +57,17 @@ export function rebuildSQL(c) {
     inputs AS (
       SELECT o.bundle_id,j.server_id,j.source_epoch,o.observation_generation,j.part_index,${jobFields.map(f=>`j.${f}`).join(',')},
         j.bundle_id AS content_bundle_id,o.submitted_at AS observed_at,
-        DATE_TRUNC(DATE(j.create_time),MONTH) AS created_month,j.bundle_id=o.bundle_id AS is_present,
-        COALESCE(${settled},FALSE) AS is_terminal,
+        DATE_TRUNC(DATE(j.create_time),MONTH) AS created_month,TRUE AS is_present,
+        ${settledSQL('j','o.submitted_at')} AS is_terminal,
         CASE WHEN j.copied_from_job_id IS NOT NULL THEN 'copied' WHEN j.imported IS TRUE THEN 'imported' WHEN j.imported IS FALSE THEN 'eligible' ELSE 'unknown_copy_marker' END AS compute_eligibility,
         k.runtime AS runtime_seconds,k.slots AS slots_allocated,k.memory AS memory_allocated_mb_raw,
         COALESCE(k.runtime_status,'missing') AS runtime_status,COALESCE(k.slots_status,'missing') AS slots_status,COALESCE(k.memory_status,'missing') AS memory_allocation_status,
         ${trustValue('cpu')} AS cpu_trust_status,${trustValue('memory')} AS memory_trust_status,${trustValue('oom')} AS oom_trust_status,
         CASE WHEN g.v1 AND g.v2 THEN 'mixed' WHEN g.v1 THEN 'v1' WHEN g.v2 THEN 'v2' ELSE 'unknown' END AS cgroup_version,
         COALESCE(g.cpu_rows,0)>0 AS cpu_metric_present,COALESCE(g.memory_rows,0)>0 AS memory_metric_present,COALESCE(g.oom_rows,0)>0 AS oom_metric_present
-      FROM covering o JOIN last_content j USING(job_id) LEFT JOIN core k USING(job_id) LEFT JOIN cgroup g USING(job_id)
+      FROM last_content j JOIN ${t('retained_manifests')} o ON o.bundle_id=j.bundle_id LEFT JOIN core k USING(job_id) LEFT JOIN cgroup g USING(job_id)
     ), statuses AS (
-      SELECT *,CASE WHEN NOT is_present THEN 'source_deleted' WHEN compute_eligibility!='eligible' THEN compute_eligibility
+      SELECT *,CASE WHEN compute_eligibility!='eligible' THEN compute_eligibility
         WHEN NOT is_terminal THEN 'pending' WHEN runtime_status!='present' THEN 'runtime_'||runtime_status
         WHEN slots_status!='present' THEN 'slots_'||slots_status WHEN runtime_seconds<0 THEN 'invalid_runtime'
         WHEN slots_allocated<=0 OR slots_allocated!=TRUNC(slots_allocated) THEN 'invalid_slots'
@@ -92,10 +81,10 @@ export function rebuildSQL(c) {
       DELETE FROM ${t('monthly_compute')} WHERE server_id=@server AND source_epoch=@epoch AND created_month=slice.month;
       INSERT INTO ${t('monthly_compute')}
         SELECT @server,@epoch,slice.month,COUNT(*),COUNTIF(compute_eligibility='eligible' AND is_terminal),COUNTIF(allocation_status='usable'),COUNTIF(NOT is_terminal),
-          SUM(allocated_core_hours),'provisional',FALSE,@revision
+          SUM(allocated_core_hours),@revision
         FROM ${t('fact_jobs')} WHERE created_month=slice.month AND server_id=@server AND source_epoch=@epoch AND is_present
         HAVING COUNT(*)>0;
-      INSERT INTO ${t('publications')} VALUES(@revision,@server,slice.month,'allocated_core_hours','provisional',CURRENT_TIMESTAMP(),
+      INSERT INTO ${t('publications')} VALUES(@revision,@server,slice.month,'allocated_core_hours',IF((SELECT COUNTIF(NOT is_terminal) FROM replacement WHERE created_month=slice.month)>0,'pending','settled'),CURRENT_TIMESTAMP(),
         TO_JSON_STRING(STRUCT('allocated-core-hours-v1' AS definition,ARRAY(SELECT bundle_id FROM todo ORDER BY observation_generation) AS bundles)));
     END FOR;
     IF rebuild_null THEN
@@ -104,11 +93,18 @@ export function rebuildSQL(c) {
     END IF;
     INSERT INTO ${t('applied_bundles')} SELECT bundle_id,server_id,source_epoch,@revision,CURRENT_TIMESTAMP() FROM todo;
   END IF;
+  ${progress ? progressSQL(c) : ''}
   COMMIT TRANSACTION;
   SELECT COUNT(*) AS applied FROM ${t('applied_bundles')} WHERE revision_id=@revision;`;
 }
 export async function rebuildFacts(c,budget,options={}) {
   const revision=options.revision??randomUUID();
-  const rows=await budget.query(rebuildSQL(c,options),{server:c.serverId,epoch:c.sourceEpoch,revision},{server:'STRING',epoch:'STRING',revision:'STRING'});
+  const params={server:c.serverId,epoch:c.sourceEpoch,revision};
+  const types={server:'STRING',epoch:'STRING',revision:'STRING'};
+  if (options.progress) {
+    Object.assign(params,{progress:JSON.stringify(options.progress),floor:options.progress.floor,collected:options.progress.collected});
+    Object.assign(types,{progress:'STRING',floor:'STRING',collected:'BOOL'});
+  }
+  const rows=await budget.query(rebuildSQL(c,options.progress),params,types);
   return {revision,applied:rows[0]?.applied};
 }

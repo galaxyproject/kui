@@ -19,6 +19,8 @@ import tempfile
 import time
 import uuid
 
+from gxrdb_lifecycle import Monthly, apply_observation, monthly_configuration
+
 MAX_INT64 = 9223372036854775807
 
 
@@ -74,6 +76,7 @@ def configuration(path):
     if sys.version_info < (3, 11):
         raise ValueError('Python 3.11 or later is required')
     c.setdefault('bqCommand', ['bq'])
+    monthly_configuration(c)
     return c
 
 
@@ -187,6 +190,9 @@ def package_source(source, output, request, schemas):
     try:
         components = []
         output_bytes = 0
+        eligible_ids = set()
+        floor = request.get("collection", {}).get("floor")
+        floor = datetime.fromisoformat(floor) if floor else None
         csv.field_size_limit(request['maxOutputBytes'])
         envelope = [request[k] for k in ['bundleId', 'serverId', 'sourceEpoch', 'observationGeneration']] + ['0']
         for name in ['jobs', 'numeric_metrics']:
@@ -198,6 +204,7 @@ def package_source(source, output, request, schemas):
             wire_cap['components'][name] = {**declared, 'columns': columns}
             path = work/(name+'-00000.jsonl.gz')
             count = 0
+            input_count = 0
             with (source/(name+'.csv')).open(encoding='utf-8', newline='') as inp, path.open('wb') as raw:
                 # PostgreSQL CSV writes NULL and '' differently, but the csv module
                 # reads both as ''. The distinction is not needed for these fields.
@@ -209,7 +216,14 @@ def package_source(source, output, request, schemas):
                         for row in rows:
                             if len(row) != len(fields):
                                 raise ValueError('source_row_width_mismatch')
+                            input_count += 1
                             values = dict(zip(columns, envelope+[value if value != '' else None for value in row]))
+                            if name == 'jobs':
+                                if floor and (not values['create_time'] or datetime.fromisoformat(values['create_time']) < floor):
+                                    continue
+                                eligible_ids.add(values['job_id'])
+                            elif values['job_id'] not in eligible_ids:
+                                continue
                             for field in schemas[name]:
                                 if field['type'] == 'BOOLEAN' and values[field['name']] is not None:
                                     values[field['name']] = values[field['name']] == 't'
@@ -219,7 +233,7 @@ def package_source(source, output, request, schemas):
                                 raise ValueError('bundle_output_budget_exceeded')
                             text.write(line.decode())
                             count += 1
-            if type(metadata['rows'].get(name)) is not int or count != metadata['rows'][name]:
+            if type(metadata['rows'].get(name)) is not int or input_count != metadata['rows'][name]:
                 raise ValueError('source_count_mismatch')
             if name == 'jobs' and count > request['maxRows']:
                 raise ValueError('source_row_budget_exceeded')
@@ -232,6 +246,8 @@ def package_source(source, output, request, schemas):
             'observedAt': metadata['observedAt'], 'requestedComponents': ['jobs','numeric_metrics'], 'components': components,
             'source': {**{k: cap[k] for k in ['galaxyRelease','postgresqlVersion','gxadminVersion','exporterBuild','timestampInterpretation']},
                 'capabilitiesSha256': hashlib.sha256(capbytes).hexdigest(), 'snapshotId': metadata['snapshotId']}}
+        if 'collection' in request:
+            manifest['collection'] = request['collection']
         (work/'manifest.json').write_bytes(canonical(manifest))
         if sum(f.stat().st_size for f in work.iterdir()) > request['maxOutputBytes']:
             raise ValueError('bundle_output_budget_exceeded')
@@ -269,6 +285,9 @@ class Collector:
             raise
         self.api = api or BigQuery(c)
         path = self.root/'state.json'
+        self.new_state = not path.exists()
+        self.checked_bundles = {}
+        self.generation_floor = None
         self.state = json.loads(path.read_text()) if path.exists() else {'version': 1, 'serverId': c['serverId'], 'sourceEpoch': c['sourceEpoch'], 'nextGeneration': '1', 'pending': [], 'pendingJobs': [], 'checkpoint': None}
         if (self.state['serverId'], self.state['sourceEpoch']) != (c['serverId'], c['sourceEpoch']):
             raise ValueError('state_source_identity_mismatch')
@@ -345,24 +364,18 @@ class Collector:
 
     def checkpoint(self, bundle):
         m = json.loads((bundle/'manifest.json').read_text())
-        pending = set(self.state['pendingJobs'])
-        s = m['selection']
-        if s['mode'] == 'id_list':
-            pending.difference_update(s['ids'])
-        else:
-            pending = {x for x in pending if not number(s['lowExclusive']) < number(x) <= number(s['highInclusive'])}
+        pending_rows = []
         component = next((x for x in m.get('components', []) if x['name'] == 'jobs'), None)
         paths = [bundle/p['file'] for p in component['parts']] if component else [bundle/'jobs-00000.jsonl.gz']
         for path in paths:
             with gzip.open(path, 'rt', newline='') as f:
-                rows = map(json.loads, f)
-                for row in rows:
+                for row in map(json.loads, f):
                     if not settled(row, m['observedAt'], self.states):
-                        pending.add(row['job_id'])
-        if len(pending) > self.c['maxPendingJobs']:
+                        pending_rows.append({'id':row['job_id'], 'month':(row.get('create_time') or '')[:7] or None})
+        apply_observation(self.state, m, pending_rows)
+        if len(self.state['pendingJobs']) > self.c['maxPendingJobs']:
             raise ValueError('pending_jobs_budget_exceeded')
-        self.state['pendingJobs'] = sorted(pending, key=number)
-        self.state['checkpoint'] = {'bundleId': m['bundleId'], 'observationGeneration': m['observationGeneration'], 'selection': s, 'coverageVerified': False}
+        self.state['checkpoint'] = {'bundleId': m['bundleId'], 'observationGeneration': m['observationGeneration'], 'selection': m['selection']}
         self.state['pending'].remove(m['bundleId'])
         self.save()
         archive = self.root/'accepted'
@@ -397,6 +410,11 @@ class Collector:
         for identity in list(self.state['pending']):
             self.api.check_time()
             bundle = self.root/'spool'/identity
+            if getattr(self, 'active_queue', None) and identity not in self.checked_bundles:
+                request = json.loads((self.root/'requests'/(identity+'.json')).read_text())
+                if request.get('collection', {}).get('queue') != self.active_queue:
+                    ready.append((bundle, False))
+                    continue
             if not bundle.exists() and (self.root/'rejected'/identity).exists():
                 raise ValueError('rejected_retry_interrupted_use_retry_rejected')
             if not bundle.exists():
@@ -423,7 +441,9 @@ class Collector:
                             raise ValueError('source_export_failed')
                 package_source(source, bundle, request, self.schema)
                 shutil.rmtree(source)
-            ready.append((bundle, self.upload(bundle)))
+            if identity not in self.checked_bundles:
+                self.checked_bundles[identity] = self.upload(bundle)
+            ready.append((bundle, self.checked_bundles[identity]))
         for bundle, accepted in ready:
             if not accepted:
                 break
@@ -457,30 +477,35 @@ class Collector:
             shutil.rmtree(source)
         (self.root/(identity+'.export.log')).unlink(missing_ok=True)
 
-    def collect(self, selection=None):
+    def collect(self, selection=None, collection=None):
         self.clean()
         self.recover_and_upload()
         if selection is None:
-            return
+            return False
         if any(json.loads((self.root/'requests'/(x+'.json')).read_text())['selection'] == selection for x in self.state['pending']):
-            return
+            return False
         size = sum(p.stat().st_size for p in self.root.rglob('*') if p.is_file())
         if len(self.state['pending']) >= self.c['maxPendingBundles'] or size + 2*self.c['maxOutputBytes'] + 2097152 > self.c['maxSpoolBytes']:
             raise ValueError('spool_budget_exhausted')
-        tables = [(self.c['centralDataset'], 'org_receipts'), (self.c['intakeDataset'], 'manifests'), (self.c['intakeDataset'], 'jobs'), (self.c['intakeDataset'], 'numeric_metrics')]
-        union = ' UNION ALL '.join(f"SELECT observation_generation FROM {self.table(ds,t)} WHERE server_id=@server AND source_epoch=@epoch" for ds,t in tables)
-        maximum = self.api.query('SELECT CAST(COALESCE(MAX(observation_generation),0) AS STRING) AS generation FROM ('+union+')', {'server': self.c['serverId'], 'epoch': self.c['sourceEpoch']})
-        generation = max(number(self.state['nextGeneration']), number(maximum[0]['generation'])+1)
+        if self.generation_floor is None:
+            tables = [(self.c['centralDataset'], 'org_receipts'), (self.c['intakeDataset'], 'manifests'), (self.c['intakeDataset'], 'jobs'), (self.c['intakeDataset'], 'numeric_metrics')]
+            union = ' UNION ALL '.join(f"SELECT observation_generation FROM {self.table(ds,t)} WHERE server_id=@server AND source_epoch=@epoch" for ds,t in tables)
+            maximum = self.api.query('SELECT CAST(COALESCE(MAX(observation_generation),0) AS STRING) AS generation FROM ('+union+')', {'server': self.c['serverId'], 'epoch': self.c['sourceEpoch']})
+            self.generation_floor = number(maximum[0]['generation'])+1
+        generation = max(number(self.state['nextGeneration']), self.generation_floor)
         if generation >= MAX_INT64:
             raise ValueError('generation_exhausted')
         identity = str(uuid.uuid4())
         request = {k: self.c[k] for k in ['serverId','sourceEpoch','timestampInterpretation','maxRows','maxOutputBytes']}
         request.update(bundleId=identity, observationGeneration=str(generation), selection=selection, maxRuntimeSeconds=min(self.c['maxRuntimeSeconds'],600))
+        if collection:
+            request['collection'] = collection
         atomic(self.root/'requests'/(identity+'.json'),request)
         self.state['nextGeneration'] = str(generation+1)
         self.state['pending'].append(identity)
         self.save()
         self.recover_and_upload()
+        return True
 
 
 def main():
@@ -488,9 +513,16 @@ def main():
     parser.add_argument('config')
     parser.add_argument('--selection')
     parser.add_argument('--retry-rejected')
+    parser.add_argument('--monthly', action='store_true')
+    parser.add_argument('--bounds', help='Explicit cutoff/floor bounds JSON instead of the gxadmin lookup')
     args = parser.parse_args()
     c = configuration(args.config)
     collector = Collector(c)
+    if args.monthly:
+        bounds = json.loads(Path(args.bounds).read_text()) if args.bounds else None
+        result = Monthly(collector).run(bounds)
+        print(json.dumps({**result, 'pendingBundles':len(collector.state['pending'])}))
+        return
     selection = collector.retry_rejected(args.retry_rejected) if args.retry_rejected else None
     collector.collect(json.loads(Path(args.selection).read_text()) if args.selection else selection)
     print(json.dumps({'status': 'awaiting_acceptance' if collector.state['pending'] else 'acknowledged', 'pendingBundles': len(collector.state['pending']), 'pendingJobs': len(collector.state['pendingJobs'])}))

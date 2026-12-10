@@ -49,9 +49,9 @@ test('empty Slice A run performs no bundle acceptance and records its run', asyn
   const result=await processBundles(bq,c,{checkTables:skipMetadata});
   assert.equal(result.accepted,0);
   assert.equal(result.rejected,0);
-  assert.equal(calls.length,3);
-  assert.match(calls[2].query,/INSERT INTO .*processing_runs/);
-  assert.equal(calls[2].params.status,'processed');
+  assert.equal(calls.length,4);
+  assert.match(calls[3].query,/INSERT INTO .*processing_runs/);
+  assert.equal(calls[3].params.status,'processed');
 });
 test('metadata failure stops before any query or write', async () => {
   const bq=fakeBQ('0');

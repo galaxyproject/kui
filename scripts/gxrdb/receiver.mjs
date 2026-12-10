@@ -1,4 +1,4 @@
-import { definitions, BundleError, check, sha256, validateBundle, verifyLoadJobs } from './bundle.mjs';
+import { definitions, BundleError, check, sha256, settledSQL, validateBundle, verifyLoadJobs } from './bundle.mjs';
 import { tableName } from './lib.mjs';
 
 export function selectionSQL(selection, column = 'job_id') {
@@ -36,8 +36,10 @@ export function acceptanceSQL(bundle, c) {
     VALUES (@id,@server,@epoch,@generation,@manifest,TIMESTAMP(@observed),@transport,@selection_low,@selection_high,@selection_ids);
     INSERT INTO ${central('acceptance_records')} (bundle_id,server_id,source_epoch,observation_generation,manifest_sha256,status,reason_code,recorded_at)
       VALUES (@id,@server,@epoch,@generation,@hash,'accepted',NULL,CURRENT_TIMESTAMP());
-    INSERT INTO ${central('org_receipts')} (bundle_id,server_id,source_epoch,observation_generation,manifest_sha256,status,reason_code,recorded_at)
-      VALUES (@id,@server,@epoch,@generation,@hash,'accepted',NULL,CURRENT_TIMESTAMP());
+    INSERT INTO ${central('org_receipts')} (bundle_id,server_id,source_epoch,observation_generation,manifest_sha256,status,reason_code,recorded_at,manifest_json,pending_jobs_json)
+      VALUES (@id,@server,@epoch,@generation,@hash,'accepted',NULL,CURRENT_TIMESTAMP(),@manifest,
+        TO_JSON_STRING(ARRAY(SELECT AS STRUCT CAST(j.job_id AS STRING) AS id, FORMAT_DATE('%Y-%m',DATE(j.create_time)) AS month
+          FROM stage_jobs j WHERE NOT ${settledSQL('j','TIMESTAMP(@observed)')} ORDER BY j.job_id)));
     END IF;
     COMMIT TRANSACTION;`;
   return sql;
@@ -81,7 +83,7 @@ export async function quarantine(raw, transport, c, budget, reason) {
   if (safeEnvelope) sql += `
     IF NOT EXISTS (SELECT 1 FROM ${central('acceptance_records')} WHERE bundle_id=@id) THEN
       INSERT INTO ${central('acceptance_records')} VALUES (@id,@server,@epoch,@generation,@hash,'rejected',@reason,CURRENT_TIMESTAMP());
-      INSERT INTO ${central('org_receipts')} VALUES (@id,@server,@epoch,@generation,@hash,'rejected',@reason,CURRENT_TIMESTAMP());
+      INSERT INTO ${central('org_receipts')} (bundle_id,server_id,source_epoch,observation_generation,manifest_sha256,status,reason_code,recorded_at) VALUES (@id,@server,@epoch,@generation,@hash,'rejected',@reason,CURRENT_TIMESTAMP());
     END IF;`;
   sql += ' COMMIT TRANSACTION;';
   const params = {hash,id: typeof m.bundleId === 'string' ? m.bundleId : null,reason,manifest:raw};

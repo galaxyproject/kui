@@ -29,8 +29,8 @@ CSV encoding represents null as an unquoted empty field and an empty string as
 and source capabilities. Raw metrics remain exact decimal text.
 
 For a range, use `gxadmin galaxy export-job-observations LOW HIGH OUTPUT`.
-For an explicit list or customized budgets, supply a request JSON and output
-directory. Requests contain `selection`, optional `timestampInterpretation=UTC`,
+For an explicit ID list or customized budgets, supply a request JSON and an
+output directory instead. Requests contain `selection`, optional `timestampInterpretation=UTC`,
 and optional row/range/output/time limits. No declared Galaxy release is needed.
 
 The collector reserves identity/generation, reads the CSV, adds the envelope
@@ -120,6 +120,18 @@ names. Preserve unknown/unsupported message encodings or types as availability
 exceptions. These fields are evidence for later interpretation; neither a message
 severity nor exit code alone establishes a scheduler-enforced OOM kill.
 
+Monthly bundles also carry `collection`: queue, logical cycle, UTC cutoff,
+creation floor, discovery baseline/target and backfill bounds. This is collection
+lineage; manual corrections omit it. Native source metadata keeps its original
+counts; the collector excludes pre-floor jobs and their metrics before upload.
+
+Accepted site receipts include the exact manifest and the bundle's unsettled
+job IDs/creation months. The collector can reconstruct queue progress and pending
+jobs from those receipts after state loss, without central retained-table reads.
+Rejected receipts do not carry a recovery payload. Only accepted intervals can
+advance a contiguous watermark; an accepted interval beyond a gap is retained
+without skipping the missing work.
+
 ## Completion manifest and acceptance
 
 Finalize files and checksums before publishing the manifest. Each JSON Lines part is
@@ -164,7 +176,7 @@ follows validation and copying to centrally owned retained observations. The
 collector advances its checkpoint only after that acceptance, not after a load
 job, manifest submission, or fact-publication attempt.
 
-The newest accepted observation replaces the corresponding supported child
+The newest accepted job observation replaces the corresponding supported child
 snapshot, including explicit empty children. Unsupported/unrequested families
 are not interpreted as deletion or silently presented as fresh older data.
 Retain older observations with their dates/provenance under the retention policy.

@@ -24,7 +24,8 @@ export function definitions(contract) {
     field('status', 'STRING', true), field('reason_code', 'STRING'), field('recorded_at', 'TIMESTAMP', true),
   ] }, timePartitioning: { type: 'DAY', field: 'recorded_at' }, clustering: { fields: ['server_id', 'bundle_id'] } };
   // Collector sees only its receipts, never retained observations or processing tables.
-  out.tables['central.org_receipts'] = { schema: out.tables['central.acceptance_records'].schema };
+  out.tables['central.org_receipts'] = { schema: structuredClone(out.tables['central.acceptance_records'].schema) };
+  out.tables['central.org_receipts'].schema.fields.push(field('manifest_json','STRING'), field('pending_jobs_json','STRING'));
   out.tables['central.coverage'] = { schema: { fields: [
     field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('family', 'STRING', true),
     field('creation_month', 'DATE', true), field('status', 'STRING', true), field('observed_at', 'TIMESTAMP', true),
@@ -66,8 +67,7 @@ export function definitions(contract) {
   out.tables['central.monthly_compute'] = { schema: { fields: [
     field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('created_month', 'DATE', true),
     field('job_count', 'INTEGER', true), field('eligible_terminal_jobs', 'INTEGER', true), field('allocation_jobs', 'INTEGER', true),
-    field('pending_jobs', 'INTEGER', true), field('allocated_core_hours', 'BIGNUMERIC'), field('status', 'STRING', true),
-    field('coverage_verified', 'BOOLEAN', true), field('revision_id', 'STRING', true),
+    field('pending_jobs', 'INTEGER', true), field('allocated_core_hours', 'BIGNUMERIC'), field('revision_id', 'STRING', true),
   ] }, timePartitioning: { type: 'MONTH', field: 'created_month' }, clustering: { fields: ['server_id', 'source_epoch'] }, requirePartitionFilter: true };
   return out;
 }

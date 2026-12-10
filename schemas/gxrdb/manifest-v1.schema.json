@@ -346,6 +346,57 @@
           }
         ]
       }
+    },
+    "collection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "queue",
+        "cycle",
+        "cutoff",
+        "target",
+        "floor",
+        "discoveryBase",
+        "backfillStart",
+        "backfillEnd"
+      ],
+      "properties": {
+        "queue": {
+          "enum": [
+            "discovery",
+            "pending",
+            "backfill"
+          ]
+        },
+        "cycle": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "cutoff": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "floor": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "target": {
+          "type": "string",
+          "format": "int64"
+        },
+        "discoveryBase": {
+          "type": "string",
+          "format": "int64"
+        },
+        "backfillStart": {
+          "type": "string",
+          "format": "int64"
+        },
+        "backfillEnd": {
+          "type": "string",
+          "format": "int64"
+        }
+      }
     }
   }
 }

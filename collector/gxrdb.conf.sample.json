@@ -16,5 +16,25 @@
   "maxRuntimeSeconds": 3600,
   "acceptedGraceSeconds": 3600,
   "maximumBytesBilled": "4294967296",
-  "maxRangeWidth": 50000
+  "maxRangeWidth": 50000,
+  "monthly": {
+    "jobFloor": "2026-01-01T00:00:00Z",
+    "floorMarginIds": 50000,
+    "minimumAgeSeconds": 3600,
+    "discovery": {
+      "bundles": 16,
+      "seconds": 1800,
+      "queryBytes": 2147483648
+    },
+    "pending": {
+      "bundles": 4,
+      "seconds": 600,
+      "queryBytes": 1073741824
+    },
+    "backfill": {
+      "bundles": 32,
+      "seconds": 3000,
+      "queryBytes": 2147483648
+    }
+  }
 }

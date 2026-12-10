@@ -1,237 +1,214 @@
 # gxrdb development operations
 
-Start with the [architecture overview](architecture.md). The org-only development
-pipeline accepts jobs and numeric metrics, retains their raw observations, and
-builds private job facts and monthly allocated core-hours. Existing KUI collection
-and public snapshots continue using their current tables. Production onboarding,
-monthly collection queues and public indicator cutover are later steps.
+The private pipeline accepts coherent job/metric bundles, retains observations,
+and builds job facts and monthly allocated core-hours. Existing public KUI
+snapshots keep their legacy sources. See the [architecture](architecture.md)
+and [export contract](gxrdb-export-contract.md).
 
-## Configuration and ownership
+## Monthly work
 
-`gxrdb/dev.json` names the project, region, datasets, source epoch, identities,
-query-byte budget and maximum bundles per run. `GXRDB_CONFIG` selects another
-configuration file. This pilot supports only `usegalaxy-org` and isolated
-`gxrdb_dev*` datasets.
+The collector plans three queues, in order:
 
-| Resource | Purpose |
-| --- | --- |
-| `gxrdb_dev_org_intake` | Component uploads and completion submissions |
-| `gxrdb_dev` | Retained observations, receipts, quarantine, facts and publication bookkeeping |
-| Org development service account | Load/read its intake; read its receipts |
-| Central development service account | Read intake; write central tables; inspect load-job metadata |
+1. **Discovery:** new ID ranges through a source-visible upper bound at least
+   one hour old.
+2. **Pending refresh:** explicit ID lists for jobs pending at the start of the
+   monthly cycle, split into at most 50,000 IDs per bundle.
+3. **Backfill:** historical ranges from a margin below the creation-date floor,
+   using its own reserved budget.
 
-Both datasets are private, with explicit cleanup and no automatic table/partition
-expiry. Source IDs and generations are exact INT64s; raw numeric measurements
-remain STRINGs. Component observations use ingestion-time partitions. Facts and
-monthly summaries use creation-month partitions and require partition filters.
-Schemas are generated at runtime from the shared
-[export contract](gxrdb-export-contract.md). `node scripts/gxrdb/schema.mjs` prints the complete BigQuery definitions for inspection.
+Settled states and the 30-day inactivity rule live in `jobStates` in the shared
+contract. Settled jobs need no routine re-extraction. Administrator corrections
+can be captured through an explicit range export. A retry resumes the same
+monthly cycle; it does not start another pending refresh for that month.
 
-## Provisioning and access checks
+Each run asks gxadmin for its source bounds:
+`gxadmin galaxy job-observation-bounds <cutoff> [<floor>]` returns the highest
+job ID created at or before the cutoff (the run time minus the configured lag)
+and, on the first run only, the first job ID at or after the creation floor.
+The floor lookup is a binary search on job ID, so it needs no `create_time`
+index. A new monthly cycle takes its discovery target from the first run of the
+month; later runs that month finish that cycle's work. `--bounds file.json`
+overrides the lookup for development tests, with the same fields gxadmin
+returns (`createdBefore`, `maxId`, and for initialization `floor`/`floorId`).
+Floor timestamps are compared by value, not as strings.
 
-Use the maintainer's normal Google Cloud credentials, `gcloud`, Node and Google
-Application Default Credentials. Never put credentials in configuration or Git.
+The default creation floor is January 2026. Collection starts below the candidate
+ID by a configurable margin. The collector excludes pre-floor jobs and their
+metrics before packaging; the native source counts are checked before that
+filter. Source extraction stays in gxadmin.
+
+## Configuration and runtime
+
+`gxrdb/dev.json` names the project, region, development datasets, identity,
+query-byte cap and central batch size. `GXRDB_CONFIG` selects another file.
+The pilot supports `usegalaxy-org`; other sites are not provisioned.
+
+The site needs gxadmin with the job-observation commands (upstream `main` from
+2026-11-23; no release includes them yet), psql, Python 3.11+, and gcloud/bq. Keep `collector/` and `schemas/gxrdb/export-v1.json` in their
+repository layout. Copy `collector/gxrdb.conf.sample.json` to a private config
+and set an absolute private state directory. No credentials belong in that file.
+The collector uses the normal authenticated `bq` CLI.
+
+`monthly` in the collector config sets the floor, ID margin, lag and separate
+bundle/runtime/query-byte budgets. Defaults reserve discovery 16 bundles and
+30 minutes, pending refresh four bundles and ten minutes, and backfill 32
+bundles and 50 minutes, all within the global one-hour run limit. The global one-hour runtime, 4 GiB query-byte cap,
+8 GiB spool, 256 MiB output ceiling, 32 pending bundles and 200,000 pending-job
+limit still apply. Source/lock timeouts remain finite, with one reader and a
+local exclusive lock. Empty ranges advance progress after acceptance.
+
+In `kui.conf`, set `GXRDB_ENABLED=true` and `GXRDB_COLLECTOR_CONFIG`.
+`GXRDB_BOUNDS_FILE` is only for development overrides. Normal monthly `kui.sh`
+runs private collection after the legacy aggregate uploads.
+
+To run private collection alone (the daily cron entry below, or development):
 
 ```sh
-npm ci
-npm run gxrdb:plan
-npm run gxrdb:provision
-npm run gxrdb:verify-access
+KUI_CONFIG=/private/path/kui.conf ./collector/kui.sh --gxrdb-monthly
 ```
 
-Provisioning reconciles the development accounts, schemas and explicit dataset
-permissions, and allows the operator to impersonate the two accounts. It creates
-no service-account keys and leaves legacy KUI resources alone. Additive schema
-updates permit nullable suffix columns; incompatible existing schemas fail.
-
-Independent verification of org's load jobs also requires a custom project role
-containing only `bigquery.jobs.get`. Granting it is a separate explicit action:
+The existing explicit modes remain useful:
 
 ```sh
-node scripts/gxrdb/provision.mjs --apply --grant-load-inspector
+# Re-extract a correction with a new observation generation:
+KUI_CONFIG=/private/path/kui.conf ./collector/kui.sh --gxrdb-only selection.json
+# Retry uploads and consume receipts without selecting new jobs:
+KUI_CONFIG=/private/path/kui.conf ./collector/kui.sh --gxrdb-only
 ```
 
-This was approved for the central development account. It permits reading other
-accounts' job metadata across the project, including query text; it provides no
-table-read or IAM-management permission. The normal provisioning command does
-not introduce this grant implicitly.
-
-The access check uses short-lived impersonation of both development accounts.
-It submits a header-only zero-row load, verifies central inspection of its
-metadata, checks receipt access, and verifies denial of org reads/writes to
-retained data and facts. Negative query checks are dry runs. It works with a
-populated intake and does not accept bundles or run Galaxy queries. These are
-live cloud checks, separate from routine CI.
-
-The workload-identity provider restricts authentication to immutable GitHub
-owner/repository IDs, `main`, and this repository's `gxrdb-process.yml` workflow.
-The repository variables `GXRDB_WIF_PROVIDER` and `GXRDB_SERVICE_ACCOUNT` select
-that provider and the central account. No other server identity is provisioned.
-
-## Collector runtime and a bounded manual capture
-
-The site needs a gxadmin build containing `galaxy export-job-observations`, psql,
-Python 3.11 or later, gcloud/bq and jq, Galaxy connection configuration, and a
-private writable state directory. Empty exported fields are loaded as null.
-Keep `collector/` and `schemas/gxrdb/export-v1.json` in their repository layout;
-the collector derives its schemas from that contract. The exporter is developed in gxadmin; KUI contains no Galaxy SQL.
-gxadmin derives the recorded Galaxy release from the latest version-bearing
-job and requires 26.1 or later. Confirm the site's UTC interpretation. This source
-value is provenance, not a separate application-version inventory.
-
-1. Copy `collector/gxrdb.conf.sample.json` to a private configuration file and
-   set source identity, destination and absolute state path.
-2. In `kui.conf`, set `GXRDB_ENABLED=true` and `GXRDB_COLLECTOR_CONFIG` to that
-   file. Use the site's own intake identity through the normal gcloud setup.
-3. Provide a bounded selection JSON, with IDs encoded as decimal strings:
+A selection is a `(lowExclusive, highInclusive]` range or explicit string IDs:
 
 ```json
 {"entity":"jobs","mode":"id_range","lowExclusive":"100","highInclusive":"200"}
 ```
 
-```sh
-KUI_CONFIG=/private/path/kui.conf ./collector/kui.sh --gxrdb-only selection.json
-# Resume uploads and consume receipts without selecting new source data:
-KUI_CONFIG=/private/path/kui.conf ./collector/kui.sh --gxrdb-only
+## Cadence
+
+Keep the site's monthly `kui.sh` cron on the 1st and add a daily private
+collection entry, for example:
+
+```cron
+0 1 1 * *  KUI_CONFIG=/etc/kui/kui.conf /opt/kui/collector/kui.sh
+30 2 * * * KUI_CONFIG=/etc/kui/kui.conf /opt/kui/collector/kui.sh --gxrdb-monthly
 ```
 
-The explicit mode does not require legacy monthly collector variables. Normal
-monthly collection continues on its existing path; automatic discovery and
-pending-job refresh follow in the monthly lifecycle step.
+The daily run consumes the previous day's acceptance receipts and continues any
+budget-limited discovery, pending refresh or backfill; when nothing is left it
+exits after the bounds lookup. Central processing runs daily at 06:00 UTC, so
+bundles are accepted within a day. On org, the initial backfill of about 166
+bundles completes in roughly a week at 32 bundles per day, and steady-state
+monthly discovery (about 15 bundles) finishes on the 1st or 2nd. The public
+snapshot refresh remains at 06:00 UTC on the 3rd. Installing these schedules is
+part of the maintainer's operational rollout.
 
-Galaxy commits a job's metrics together with its final state and does not move
-a finished job back to an unfinished state, so each job is exported once after
-it settles. The rule is defined in `jobStates` in
-`schemas/gxrdb/export-v1.json`: `ok`, `error`, `deleted`, `failed`, `stopped`
-and `skipped` are settled. Any other job stays on the pending list and is
-re-exported by ID on later runs until it settles or has not been updated for
-30 days. The age limit covers paused jobs and jobs stuck in `new` or
-`deleting`, which rarely change again. On usegalaxy.org this keeps roughly
-15,000 jobs pending in a typical month and about 48,000 in a burst month.
+## Progress, acceptance and recovery
 
-Development sizing targets 50,000-ID ranges, with an independent 50,000-row
-cap, 256 MiB of source/packaged output, 8 GiB of local spool and 32 unaccepted
-bundles. Measure output on each source before adjusting these limits. The collector bounds each run to one
-hour, 4 GiB of billed query bytes and 50,000 pending jobs. gxadmin uses one
-read-only repeatable-read transaction,
-120-second statement and three-second lock timeouts. The collector holds an
-exclusive lock and preserves unfinished work. Budgets stop collection without
-truncating source data.
+A UUID and exact generation are persisted before extraction. gxadmin writes the
+source CSVs and metadata from one repeatable-read transaction. The collector
+attaches identities, packages deterministic gzip JSON Lines, and records counts
+and hashes. The source CSV parser treats empty text as missing, consistent with
+the current Python 3.11+ collector contract.
 
-## Upload, acceptance and recovery
+Completed files are immutable. `bq load --job_id`, `bq show -j` and `bq query`
+handle upload and receipts. Job IDs bind the bundle, component, part, attempt
+and digest. A lost response is recovered through the original job; a new attempt
+is allowed only after confirmed load failure. Components precede the completion
+submission. Partial uploads cannot reach facts.
 
-The collector saves a generation and UUID before extraction. gxadmin writes
-`jobs.csv`, `numeric_metrics.csv` and `metadata.json` from one source snapshot.
-Its format-version-1 interface contains Galaxy fields, schema capabilities,
-selection, observed time and snapshot ID. It does not know
-site identities, observation generations, gxrdb manifests or BigQuery.
+Acceptance checks the manifest, actual load owner/destination/schema/counts and
+job membership. It copies observations and commits the acceptance ledger and
+site receipt in one transaction. Source SQL owns the metric allow-list. The
+site account reads only its own receipt table, not retained observations.
 
-The collector validates the source metadata and headers, adds the common
-site/bundle/generation columns, and produces deterministic gzipped JSON Lines parts,
-checksums, the wire capability record and the v1 completion manifest. IDs and numeric
-counters remain strings throughout packaging and are never
-converted through floating point. `sourceFormatVersion` in the capability
-record identifies the native export format. Completed files are immutable. Repeated upload attempts inspect the original deterministic load-job ID;
-a new attempt ID is allowed only after a confirmed atomic load failure.
+Each accepted receipt includes the manifest and that bundle's pending job IDs
+and creation months. These records allow recovery of watermarks and the pending
+list without giving the collector access to private central tables. Rejected
+receipts contain no recovery payload.
 
-Component uploads are followed by a completion submission containing the source
-manifest, capability record and load-job references. Central processing checks
-manifest and capability compatibility, actual load owner/destination/options,
-checksums encoded in deterministic load-job IDs, component row counts and
-selection membership. The source owns the metric allow-list. Per-part row counts
-are checked against load metadata, without repeated SQL assertions. Site uploads
-use `bq load --job_id`, `bq show -j` and `bq query`; no custom REST client is needed. The checksum identifies the collector's immutable upload;
-BigQuery metadata does not provide an independent digest of uploaded file bytes.
-Partial uploads have no completion submission and cannot be accepted.
+A checkpoint updates discovery/backfill progress and pending-job changes in one
+atomic local write, after acceptance. Issued but unaccepted ranges do not advance
+watermarks. Accepted gaps remain explicit; state recovery never jumps over a
+missing range. Pending refresh remembers its cursor across retries. All source
+IDs and generations remain exact decimal strings.
 
-Acceptance copies validated observations and provenance into central tables
-and commits an acceptance record plus a read-only site receipt in one transaction.
-The internal acceptance ledger spans sources; a separate receipt table keeps the
-site account's read permission restricted to its own outcomes. Both records commit
-together.
-Invalid submissions enter private quarantine. Transient API/infrastructure errors
-remain retriable. Acceptance is separate from fact publication: accepted raw data
-can be replayed if a later transformation fails.
+Monthly mode reconstructs missing local state from accepted receipts in
+generation order. Unaccepted ranges can be safely replayed with fresh generations;
+latest facts prevent double counting. Preserve unacknowledged spool files. A
+source-epoch change is an explicit source-identity decision, not a recovery trick.
 
-A crash between extraction and packaging retains the completed source snapshot
-under `source/`. The next run packages that snapshot without querying Galaxy
-again. Source files are removed after the final bundle is durably written.
+Budget/failure stops leave requests and files available for the next invocation.
+Site JSON output reports each queue's submitted count/status, accepted watermarks,
+backfill target, pending counts by creation month and unaccepted bundle count.
 
-Only an accepted receipt matching both UUID and manifest hash advances the local
-checkpoint and pending-job list. Receipt application follows generation order.
-Accepted files are removed after the configured grace period; unaccepted and
-rejected files are preserved. Disk exhaustion stops collection instead of dropping
-unacknowledged data. A checkpoint records its accepted selection, not proof of
-complete discovery or date coverage.
-
-A rejected bundle stops automatic processing. After diagnosing and correcting the
-cause, explicitly re-extract its selection with a fresh identity/generation:
+A rejected bundle requires diagnosis followed by explicit fresh extraction:
 
 ```sh
 python3 collector/gxrdb.py /private/path/gxrdb.json --retry-rejected BUNDLE_UUID
 ```
 
-The old spool remains in `rejected/`. An interrupted rejection transition can be
-resumed with the same command. Do not edit a completed bundle or delete state to
-force a retry. A source-epoch change requires deliberate onboarding; it must not
-be used to hide generation conflicts. Lost-state generation recovery consults
-intake and receipts, but full discovery/pending reconstruction is later lifecycle
-work. Retain the private state directory across routine deployments.
+The rejected files remain archived locally. Do not edit completed bundles.
 
-## Run central processing
+## Facts and monthly counts
 
-The **Process gxrdb development data** workflow is manually dispatched after an
-upload batch. There is no recurring trigger. For local validation using the
-configured central account:
+Facts select the latest accepted job generation and that generation's complete
+metric set. The highest source metric ID supplies one canonical value per
+job/plugin/name. Unusable values remain missing. Galaxy retains job rows, so
+normal collection does not infer deletion from an empty selection.
+
+Affected creation-month slices, summaries and publication revisions commit
+together. Allocated core-hours are runtime seconds times declared slots divided
+by 3,600. Copied/imported jobs and unsettled jobs do not contribute. Declared
+slots are not an enforced CPU limit. Cgroup counters remain raw and unresolved,
+with separate CPU/memory/OOM presence and trust.
+
+`monthly_compute.pending_jobs` reports unsettled observed jobs. The old
+`provisional` and `coverage_verified` summary fields are removed. Collection
+progress in private `coverage` distinguishes a still-incomplete backfill or
+discovery prefix (`collecting`), a captured month with pending jobs (`pending`),
+and zero pending jobs after the requested prefix is collected (`complete`).
+Counts are as of the recorded source cutoff, including for an ongoing month.
+Missing months do not become zero merely because no rows have arrived.
+
+## Central operation and access
+
+Schemas are generated at runtime from the export contract. To inspect them:
+
+```sh
+node scripts/gxrdb/schema.mjs
+```
+
+Use the normal Google Cloud account and Application Default Credentials:
+
+```sh
+npm run gxrdb:plan
+npm run gxrdb:provision
+npm run gxrdb:verify-access
+```
+
+Provisioning creates isolated development resources, no account keys, and keeps
+legacy KUI tables separate. Development schemas must match the generated schema;
+coordinate schema changes before processing existing development data.
+
+Central processing uses workload identity restricted to this repository's
+processing workflow on `main`. Repository variables `GXRDB_WIF_PROVIDER` and
+`GXRDB_SERVICE_ACCOUNT` select the provider and account. Independent load-job
+inspection also uses the previously approved custom `bigquery.jobs.get` role;
+it permits project job-metadata reads but no table-read or IAM management.
+The separate explicit provisioning option is `--grant-load-inspector`.
+
+For local development processing:
 
 ```sh
 GXRDB_IMPERSONATE=kui-gxrdb-dev-central@anvil-cost-modeling.iam.gserviceaccount.com npm run gxrdb:process
 ```
 
-Publishing workflow/code changes requires push approval. A local impersonated run
-checks actual central permissions; a published Actions run also checks federation.
+Central processing accepts at most 128 bundles per run, with a 64 GiB billed-byte
+cap and a 60-minute workflow limit. Every query uses the remaining byte budget.
+Public Actions logs contain counts, statuses and run/revision IDs; detailed
+source progress stays in private tables. Site admins receive useful errors and
+private gxadmin stderr logs. No development job data enters public snapshots.
 
-Accepted manifests store selection bounds or IDs as typed columns. Facts choose
-the newest accepted generation covering each job, without parsing selection JSON
-for each job/manifest pair. A newer empty
-metric set replaces older children; an omitted job in an authoritative selection
-becomes a tombstone. Corrections rebuild old and new creation-month slices.
-Facts, summaries, revision records and the applied-bundle ledger commit together.
-Replays and older delayed uploads cannot inflate totals or reverse newer data.
-
-Allocated core-hours are runtime seconds times declared slots divided by 3,600.
-Only present, non-copied, explicitly non-imported, execution-finished jobs
-(`ok`, `error`, `deleted`) with usable core metrics contribute. For each `(job, plugin, metric_name)`, the highest source metric ID supplies
-the canonical value. Unusable or absent canonical values remain unknown.
-Runtime zero is valid; slots must be a positive integer. Reopened jobs remain
-pending even if old metrics persist. Declared slots do not establish an enforced
-CPU limit. Memory allocation status is independent of allocated core-hours.
-
-Raw cgroup counters remain exact and unresolved. CPU, memory and OOM presence
-and trust are separate fields; no consumed-resource normalization is claimed.
-All summaries remain `provisional` with `coverage_verified=false`. Bounded fixture
-capture does not establish coverage from the proposed 2026 job floor. There is no
-public snapshot export from these facts yet.
-
-## Budgets, logs and tests
-
-Every query is capped by the remaining per-run
-[`maximumBytesBilled`](https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/Job#jobconfigurationquery); billed bytes
-are deducted even after failed queries. Unknown completion exhausts the remaining
-budget. Central processing accepts up to 128 bundles per run, with a 64 GiB billed-byte
-cap, a 60-minute workflow limit and 120-second query timeouts. These are upper
-limits for monthly/backfill batches; reaching a cap leaves remaining work pending. GitHub allows one processing run at a time.
-Run summaries include accepted jobs, query count, total billed bytes and billed
-bytes per accepted job. That ratio includes whole-month rebuilds and fixed query
-minimums; it is a measured batch diagnostic, not a linear cost model. These are query-byte limits,
-not a reservation or source-coverage guarantee.
-
-Public Actions logs contain statuses, run/bundle IDs, counts and billed bytes.
-Site administrators receive useful errors locally; collector export logs retain
-gxadmin stderr. Raw rows, SQL-error bodies and credentials stay out of public logs. The workflow opens one issue per
-unresolved failure streak with a link to the run. Check private quarantine and
-receipts when diagnosing rejected data.
-
-`npm run test:gxrdb` runs offline Node protocol/budget tests and Python collector
-recovery tests. ea-dev fixtures and live failure-injection scripts are temporary
-local development artifacts, outside this repository; they are not CI commands.
+`npm run test:gxrdb` runs offline protocol, packaging, lifecycle and recovery
+tests. ea-dev fixture/setup/live-validation scripts stay outside the repository.
+Accelerated monthly tests demonstrate transitions and recovery; real elapsed
+monthly cadence remains a separate pilot validation.

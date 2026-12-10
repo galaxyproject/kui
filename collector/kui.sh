@@ -6,6 +6,7 @@
 # Copy kui.conf.sample to get started.
 # Usage: ./kui.sh [YYYY] [MM]
 #        ./kui.sh --gxrdb-only [selection.json]
+#        ./kui.sh --gxrdb-monthly [bounds.json]
 
 CONFIG="${KUI_CONFIG:-$(dirname "$0")/kui.conf}"
 if [ ! -f "$CONFIG" ]; then
@@ -16,7 +17,7 @@ fi
 # shellcheck source=/dev/null
 source "$CONFIG"
 
-if [[ "${1:-}" != "--gxrdb-only" ]]; then
+if [[ "${1:-}" != "--gxrdb-only" && "${1:-}" != "--gxrdb-monthly" ]]; then
 for required in PROJECT_ID DATASET USERS_TABLE JOBS_TABLE USAGE_TABLE galaxy_server; do
     if [ -z "${!required}" ]; then
         echo "ERROR: $required is not set in $CONFIG" >&2
@@ -43,15 +44,17 @@ if [ -n "$SERVICE_ACCOUNT_KEY" ]; then
     export GOOGLE_APPLICATION_CREDENTIALS="$SERVICE_ACCOUNT_KEY"
 fi
 
-# Slice A is explicit until the monthly lifecycle is implemented. With no
-# selection argument this resumes uploads/acceptance only, without source reads.
-if [[ "${1:-}" == "--gxrdb-only" ]]; then
+# Explicit modes also support hosts without legacy aggregate configuration.
+if [[ "${1:-}" == "--gxrdb-only" || "${1:-}" == "--gxrdb-monthly" ]]; then
     if [[ "${GXRDB_ENABLED:-false}" != "true" || -z "${GXRDB_COLLECTOR_CONFIG:-}" ]]; then
         echo "ERROR: set GXRDB_ENABLED=true and GXRDB_COLLECTOR_CONFIG for job observations." >&2
         exit 1
     fi
     args=("${GXRDB_COLLECTOR_CONFIG}")
-    if [[ -n "${2:-}" ]]; then args+=(--selection "$2"); fi
+    if [[ "${1:-}" == "--gxrdb-monthly" ]]; then
+        args+=(--monthly)
+        if [[ -n "${2:-${GXRDB_BOUNDS_FILE:-}}" ]]; then args+=(--bounds "${2:-$GXRDB_BOUNDS_FILE}"); fi
+    elif [[ -n "${2:-}" ]]; then args+=(--selection "$2"); fi
     exec python3 "$(dirname "$0")/gxrdb.py" "${args[@]}"
 fi
 
@@ -234,6 +237,14 @@ else
     bq query --use_legacy_sql=false --project_id="$PROJECT_ID" "$usage_update_query"
 fi
 
+
+
+# Run opt-in private collection after the existing aggregate uploads.
+if [[ "${GXRDB_ENABLED:-false}" == "true" ]]; then
+    args=("${GXRDB_COLLECTOR_CONFIG:?Set GXRDB_COLLECTOR_CONFIG}" --monthly)
+    if [[ -n "${GXRDB_BOUNDS_FILE:-}" ]]; then args+=(--bounds "$GXRDB_BOUNDS_FILE"); fi
+    python3 "$(dirname "$0")/gxrdb.py" "${args[@]}" || exit $?
+fi
 
 endtime=`date +%s`
 echo "[`date`] -- Done in $((endtime-start_time)) seconds."

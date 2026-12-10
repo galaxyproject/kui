@@ -91,7 +91,6 @@ class DurableCollection(unittest.TestCase):
         self.assertEqual(saved['pending'], [])
         self.assertEqual(saved['pendingJobs'], ['2','3'])
         self.assertEqual(saved['checkpoint']['observationGeneration'], '9007199254740993')
-        self.assertFalse(saved['checkpoint']['coverageVerified'])
         self.assertTrue(self.bundle.exists())
         self.api.status = 'accepted'
         self.collector.clean()

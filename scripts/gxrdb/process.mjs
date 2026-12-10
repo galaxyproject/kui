@@ -2,6 +2,7 @@ import { definitions as makeDefinitions } from './schema.mjs';
 import { randomUUID } from 'node:crypto';
 import { intakeBundles, acceptBundle, quarantine } from './receiver.mjs';
 import { BundleError } from './bundle.mjs';
+import { readProgress } from './progress.mjs';
 import { rebuildFacts } from './facts.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { config, clients, readJson, tableName, QueryBudget, isMain, failure, sameSchema } from './lib.mjs';
@@ -42,13 +43,14 @@ export async function processBundles(bq,c,options={}) {
       rejected++;
     }
   }
-  const publication = await rebuildFacts(c,budget,options);
+  const progress = await readProgress(c,budget);
+  const publication = await rebuildFacts(c,budget,{...options,progress});
   await budget.query(`INSERT INTO ${tableName(c,c.centralDataset,'processing_runs')}
     (run_id,started_at,finished_at,status,manifest_count,workflow_run_id)
     VALUES(@run,TIMESTAMP(@started),CURRENT_TIMESTAMP(),@status,@count,@workflow)`,
     {run:runId,started,status:rejected?'quarantined':'processed',count:String(submissions.length),workflow:process.env.GITHUB_RUN_ID??null},
     {run:'STRING',started:'STRING',status:'STRING',count:'INT64',workflow:'STRING'});
-  const summary={run_id:runId,status:rejected?'quarantined':'processed',accepted,rejected,accepted_jobs:acceptedJobs,query_count:budget.queries,bytes_billed_per_accepted_job:acceptedJobs ? (budget.billed/BigInt(acceptedJobs)).toString() : null,bytes_billed:budget.billed.toString(),revision:publication.revision};
+  const summary={collection:progress ? {cycle:progress.cycle,collected:progress.collected} : null,run_id:runId,status:rejected?'quarantined':'processed',accepted,rejected,accepted_jobs:acceptedJobs,query_count:budget.queries,bytes_billed_per_accepted_job:acceptedJobs ? (budget.billed/BigInt(acceptedJobs)).toString() : null,bytes_billed:budget.billed.toString(),revision:publication.revision};
   console.log(JSON.stringify(summary));
   if (rejected) throw new Error('bundles_quarantined');
   return summary;

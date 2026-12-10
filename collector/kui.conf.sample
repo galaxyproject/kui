@@ -35,9 +35,11 @@ export CLOUDSDK_CONFIG=/etc/kui/gcloud
 export PGDATABASE=galaxy_main
 export PATH=/path/to/google-cloud-sdk/bin/:$PATH
 
-# Opt-in jobs/metrics collection. Slice A is run explicitly with:
-#   ./kui.sh --gxrdb-only /path/to/selection.json
-# Omit the selection argument to resume uploads and check acceptance receipts.
-# The normal monthly aggregate path remains unchanged until lifecycle rollout.
+# Opt-in private jobs/metrics collection, after the legacy uploads. Also add a
+# daily cron entry running `./kui.sh --gxrdb-monthly` so budget-limited work and
+# backfill continue between monthly runs (see docs/gxrdb-operations.md).
+# Explicit corrections and upload-only recovery remain available via --gxrdb-only.
 GXRDB_ENABLED=false
 GXRDB_COLLECTOR_CONFIG="/etc/kui/gxrdb.json"
+# Development only: explicit bounds JSON instead of the gxadmin lookup.
+# GXRDB_BOUNDS_FILE="/private/path/bounds.json"

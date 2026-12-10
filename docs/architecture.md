@@ -128,3 +128,20 @@ sources remain active until their replacements are ready.
 - [Operations](operations.md): collection, refresh, deployment, and verification.
 - [Export contract](gxrdb-export-contract.md): the detailed planned interface
   between collection and central processing.
+
+## Monthly job collection
+
+The development collector handles new jobs, revisits jobs that were still
+pending at the previous monthly observation, and backfills older jobs within a
+separate budget. Progress survives interruption and is committed locally after
+central acceptance. Finished jobs are collected once; explicit corrections can
+be re-exported when needed.
+
+Private monthly summaries report pending-job counts. Collection progress also
+shows whether discovery or historical backfill is incomplete. A zero pending
+count describes the captured jobs as of the recorded cutoff; the requested
+range must be collected before the month is considered complete.
+
+The collector takes its source bounds and initial floor from gxadmin on each
+run; site collection runs daily, and central processing runs daily. The
+[operating guide](gxrdb-operations.md) describes cadence and recovery.

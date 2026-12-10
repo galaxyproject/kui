@@ -845,15 +845,12 @@
     "staleSettleDays": 30
   },
   "wireFormat": {
-    "format": "csv",
+    "format": "jsonl",
     "encoding": "UTF8",
-    "header": true,
-    "delimiter": ",",
-    "quote": "\"",
-    "lineTerminator": "LF",
     "compression": "gzip",
-    "nullMarker": "__gxrdb_null_<bundle UUID>__",
-    "rejectLiteralNullMarkerCollision": true
+    "sourceIds": "decimal_strings",
+    "numericMetricValues": "decimal_strings",
+    "emptyText": "null"
   },
   "excludedSources": [
     "job_parameter",

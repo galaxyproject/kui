@@ -78,3 +78,9 @@ export async function verifyLoadJobs(bundle, c, jobClient) {
   }
 }
 export { contract, definitions };
+
+export function settledSQL(alias, observed) {
+  const {settled,staleSettleDays} = contract.jobStates;
+  return `COALESCE((${alias}.state_raw IN (${settled.map(s=>`'${s}'`).join(',')})
+    OR ${alias}.update_time<=TIMESTAMP_SUB(${observed},INTERVAL ${staleSettleDays} DAY)),FALSE)`;
+}
