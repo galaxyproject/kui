@@ -6,7 +6,7 @@
   "intakeDataset": "gxrdb_dev_org_intake",
   "centralDataset": "gxrdb_dev",
   "maximumBytesBilled": "68719476736",
-  "orgServiceAccountId": "kui-gxrdb-dev-org",
+  "orgServiceAccountId": "kui-org",
   "centralServiceAccountId": "kui-gxrdb-dev-central",
   "workloadPoolId": "kui-gxrdb-dev",
   "workloadProviderId": "github-main",
