@@ -92,6 +92,7 @@
           "enum": [
             "jobs",
             "users",
+            "job_activity",
             "storage"
           ]
         },
@@ -133,7 +134,8 @@
             "entity": {
               "enum": [
                 "jobs",
-                "users"
+                "users",
+                "job_activity"
               ]
             }
           },
@@ -154,8 +156,7 @@
             },
             "entity": {
               "enum": [
-                "jobs",
-                "users"
+                "jobs"
               ]
             }
           },
@@ -224,7 +225,8 @@
           "dataset_features",
           "dataset_numeric_features",
           "failure_evidence",
-          "storage"
+          "storage",
+          "user_activity"
         ]
       }
     },
@@ -254,7 +256,8 @@
               "dataset_features",
               "dataset_numeric_features",
               "failure_evidence",
-              "storage"
+              "storage",
+              "user_activity"
             ]
           },
           "schemaVersion": {
@@ -365,7 +368,9 @@
           "enum": [
             "discovery",
             "pending",
-            "backfill"
+            "backfill",
+            "users",
+            "activity"
           ]
         },
         "cycle": {
@@ -393,6 +398,18 @@
           "format": "int64"
         },
         "backfillEnd": {
+          "type": "string",
+          "format": "int64"
+        },
+        "usersTarget": {
+          "type": "string",
+          "format": "int64"
+        },
+        "activityStart": {
+          "type": "string",
+          "format": "int64"
+        },
+        "activityEnd": {
           "type": "string",
           "format": "int64"
         }

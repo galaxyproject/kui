@@ -47,7 +47,8 @@ class DurableCollection(unittest.TestCase):
         self.bundle = self.root/'spool'/ID
         self.bundle.mkdir(parents=True)
         self.manifest = {'bundleId': ID, 'observationGeneration': '9007199254740993', 'observedAt': '2026-11-01T00:00:00.000000Z',
-                         'selection': {'mode': 'id_list', 'ids': ['1','2']}}
+                         'selection': {'entity': 'jobs', 'mode': 'id_list', 'ids': ['1','2']},
+                         'components': [{'name': 'jobs', 'parts': [{'file': 'jobs-00000.jsonl.gz'}]}]}
         (self.bundle/'manifest.json').write_text(json.dumps(self.manifest))
         with gzip.open(self.bundle/'jobs-00000.jsonl.gz', 'wt') as f:
             f.write(json.dumps({'job_id':'1','state_raw':'ok'})+'\n'+json.dumps({'job_id':'2','state_raw':'running'})+'\n')
@@ -106,7 +107,7 @@ class DurableCollection(unittest.TestCase):
         self.assertTrue((self.root/'rejected'/ID).exists())
         # Restore persisted state as a new process would.
         self.collector.state = json.loads((self.root/'state.json').read_text())
-        self.assertEqual(self.collector.retry_rejected(ID), self.manifest['selection'])
+        self.assertEqual(self.collector.retry_rejected(ID), {'selection': self.manifest['selection'], 'components': ['jobs', 'numeric_metrics'], 'queue': None, 'limits': {}})
         self.assertEqual(self.collector.state['pending'], [])
         self.assertIsNone(self.collector.state['checkpoint'])
 

@@ -19,11 +19,14 @@ class Source:
         self.api = api
         self.now = '2026-11-01T01:30:00Z'
         self.jobs = {}
+        self.users = {}
 
     def popen(self, args, **kwargs):
         request = json.loads(Path(args[-2]).read_text())
         output = Path(args[-1]); output.mkdir(parents=True)
         selection = request['selection']
+        if selection['entity'] != 'jobs':
+            return self.family(request, output)
         ids = set(selection['ids']) if selection['mode']=='id_list' else {
             x for x in self.jobs if int(selection['lowExclusive'])<int(x)<=int(selection['highInclusive'])}
         rows = {'jobs':[], 'numeric_metrics':[]}
@@ -50,6 +53,29 @@ class Source:
         return type('Process',(),{'wait':lambda self,**kwargs:0})()
 
 
+    def family(self, request, output):
+        selection = request['selection']
+        low, high = int(selection['lowExclusive']), int(selection['highInclusive'])
+        if selection['entity'] == 'users':
+            name, data = 'users', [{'user_id':i,'create_time':u['create_time'],'update_time':'','deleted':'f','purged':'f','active':'t'}
+                for i,u in sorted(self.users.items(),key=lambda x:int(x[0])) if low<int(i)<=high]
+        else:
+            totals = {}
+            for i,j in self.jobs.items():
+                if low<int(i)<=high and j.get('user_id'):
+                    key = (j['user_id'], j['create_time'][:10])
+                    totals[key] = totals.get(key,0)+1
+            name, data = 'user_activity', [{'user_id':u,'activity_date':d,'imported':'f','job_count':str(n)} for (u,d),n in sorted(totals.items())]
+        fields = [f['name'] for f in g.table_schemas()[name]][5:]
+        with (output/(name+'.csv')).open('w',newline='') as f:
+            writer = csv.DictWriter(f,fields,lineterminator='\n');writer.writeheader();writer.writerows(data)
+        cap = {'formatVersion':1,'galaxyRelease':'26.2','postgresqlVersion':'17.2','gxadminVersion':'test','exporterBuild':'test',
+               'timestampInterpretation':'UTC','components':{name:{'columns':fields,'schemaVersion':1,'status':'supported'}}}
+        g.atomic(output/'metadata.json',{'formatVersion':1,'selection':selection,'components':[name],'observedAt':self.now,'snapshotId':'1:2:',
+            'capabilities':cap,'rows':{name:len(data)}})
+        return type('Process',(),{'wait':lambda self,**kwargs:0})()
+
+
 class API:
     def __init__(self):
         self.deadline = time.monotonic()+3600
@@ -70,7 +96,7 @@ class API:
         if 'MAX(observation_generation)' in sql:
             generations=[int(row['observation_generation']) for rows in self.parts.values() for row in rows]
             return [{'generation':str(max(generations,default=0))}]
-        return [{'status':'accepted'}] if params['id'] in self.receipts else []
+        return [{'status':self.receipts[params['id']].get('status','accepted')}] if params['id'] in self.receipts else []
 
     def wait(self, identity):
         return self.jobs.get(identity)
@@ -96,7 +122,7 @@ class API:
                 self.receipts[m['bundleId']]={'generation':m['observationGeneration'],'manifest_json':row['manifest_json'],'pending_jobs_json':json.dumps(pending)}
 
 
-class Lifecycle(unittest.TestCase):
+class LifecycleCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)
         self.api=API();self.source=Source(self.api)
@@ -125,6 +151,9 @@ class Lifecycle(unittest.TestCase):
         self.source.now=f'{year}-{month}-01T01:30:00Z'
         return self.restart().run({'createdBefore':f'{year}-{month}-01T00:00:00Z','maxId':high,'floorId':'2','floor':'2026-01-01T00:00:00Z'},datetime.fromisoformat(self.source.now))
 
+
+
+class Lifecycle(LifecycleCase):
     def test_backfill_acceptance_pending_refresh_and_state_loss(self):
         self.run_cycle()
         self.assertEqual(self.c.state['lifecycle']['backfillWatermark'],'0')
@@ -221,3 +250,71 @@ class Lifecycle(unittest.TestCase):
             result=self.run_cycle('12','12')
         self.assertEqual(result['queues']['discovery']['status'],'source_run_budget_exceeded')
         self.assertEqual(result['queues']['backfill']['submitted'],1)
+
+
+class FamilyQueues(LifecycleCase):
+    def run_families(self):
+        self.source.now='2026-11-01T01:30:00Z'
+        bounds={'createdBefore':'2026-11-01T00:00:00Z','maxId':'4','floorId':'2','floor':'2026-01-01T00:00:00Z','maxUserId':'3','activityFloorId':'1'}
+        return self.restart().run(bounds,datetime.fromisoformat(self.source.now))
+
+    def test_users_and_activity_progress_and_recover(self):
+        self.config['monthly']['families']={'users':True,'activity':True}
+        self.config['monthly']['activityRangeWidth']=2
+        self.source.users={'1':{'create_time':'2015-06-01T00:00:00Z'},'2':{'create_time':'2026-01-05T00:00:00Z'},'3':{'create_time':'2026-11-01T00:00:00Z'}}
+        for i,user in [('1','2'),('2','2'),('3','3'),('4','3')]:
+            self.source.jobs[i]['user_id']=user
+        result=self.run_families()
+        self.assertEqual(result['queues']['users'],{'submitted':2,'status':'awaiting_acceptance'})
+        self.assertEqual(result['queues']['activity'],{'submitted':2,'status':'awaiting_acceptance'})
+        requests=[json.loads(p.read_text()) for p in (self.root/'requests').glob('*.json') if not p.name.endswith('.source.json')]
+        family={(r['selection']['entity'],r['selection']['lowExclusive'],r['selection']['highInclusive']):r for r in requests if r['selection']['entity']!='jobs'}
+        self.assertEqual(sorted(family),[('job_activity','0','2'),('job_activity','2','4'),('users','0','2'),('users','2','3')])
+        self.assertEqual(family[('users','0','2')]['components'],['users'])
+        self.assertEqual(family[('job_activity','0','2')]['maxRows'],2000000)
+        self.assertEqual(family[('job_activity','0','2')]['collection']['activityEnd'],'4')
+        pending_before=list(self.c.state['pendingJobs'])
+        self.api.accept();self.run_families()
+        lifecycle=self.c.state['lifecycle']
+        self.assertEqual((lifecycle['usersWatermark'],lifecycle['activityWatermark'],lifecycle['activityStart'],lifecycle['activityEnd']),('3','4','0','4'))
+        self.assertEqual(lifecycle['cycle']['usersHigh'],'3')
+        self.assertTrue(set(pending_before)<=set(self.c.state['pendingJobs'])|{'4'})
+        saved=json.loads((self.root/'state.json').read_text())
+        (self.root/'state.json').unlink()
+        self.c.lock.close();self.c=g.Collector(self.config,self.api);Monthly(self.c).restore()
+        restored=self.c.state['lifecycle']
+        for key in ['usersWatermark','activityWatermark','activityStart','activityEnd','watermark','backfillWatermark']:
+            self.assertEqual(restored.get(key),saved['lifecycle'].get(key),key)
+        self.assertEqual(self.c.state['pendingJobs'],saved['pendingJobs'])
+
+    def test_rejected_family_retry_keeps_its_settings_and_current_lineage(self):
+        self.config['monthly']['families']={'users':False,'activity':True}
+        self.config['monthly']['activityRangeWidth']=2
+        self.run_families()
+        identity=next(i for i in self.c.state['pending'] if json.loads((self.root/'requests'/(i+'.json')).read_text())['selection']['entity']=='job_activity')
+        manifest=json.loads((self.root/'spool'/identity/'manifest.json').read_text())
+        self.api.receipts[identity]={'generation':manifest['observationGeneration'],'status':'rejected'}
+        self.c.state['lifecycle']['cycle']['month']='2026-12'
+        retry=self.c.retry_rejected(identity)
+        self.assertEqual((retry['components'],retry['queue'],retry['limits']['maxRows'],retry['limits']['maxRangeWidth']),(['user_activity'],'activity',2000000,2))
+        self.c.collect(retry['selection'],Monthly(self.c).context(retry['queue']),retry['components'],retry['limits'])
+        requests=[json.loads(p.read_text()) for p in (self.root/'requests').glob('*.json') if not p.name.endswith('.source.json')]
+        new=[r for r in requests if r['selection']==retry['selection'] and r['bundleId']!=identity]
+        self.assertEqual(len(new),1)
+        self.assertEqual((new[0]['components'],new[0]['maxRows'],new[0]['collection']['queue'],new[0]['collection']['cycle']),(['user_activity'],2000000,'activity','2026-12'))
+        self.assertGreater(int(new[0]['observationGeneration']),int(manifest['observationGeneration']))
+
+    def test_job_bundles_require_metrics(self):
+        self.config['monthly']['jobComponents']=['jobs','job_states']
+        with self.assertRaisesRegex(ValueError,'invalid_monthly_policy'):
+            self.restart()
+            Monthly(self.c)
+        self.config['monthly']['jobComponents']=['jobs','numeric_metrics']
+        with self.assertRaisesRegex(ValueError,'job_bundles_require_metrics'):
+            self.restart().collector.collect({'entity':'jobs','mode':'id_list','ids':['2']},components=['jobs','job_states'])
+
+    def test_disabled_families_do_not_run(self):
+        result=self.run_cycle()
+        self.assertEqual(result['queues']['users'],{'submitted':0,'status':'disabled'})
+        self.assertEqual(result['queues']['activity'],{'submitted':0,'status':'disabled'})
+        self.assertNotIn('activityStart',self.c.state['lifecycle'])

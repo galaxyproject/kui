@@ -33,6 +33,23 @@ For an explicit ID list or customized budgets, supply a request JSON and an
 output directory instead. Requests contain `selection`, optional `timestampInterpretation=UTC`,
 and optional row/range/output/time limits. No declared Galaxy release is needed.
 
+A request's `components` list selects what one snapshot exports. Three
+selections exist:
+
+| Selection | Components | Range |
+| --- | --- | --- |
+| `jobs` | `jobs` and `numeric_metrics` (both required), optionally `job_states` and `failure_evidence` | Job IDs, at most 50,000; or an ID list |
+| `users` | `users` | User IDs, at most 50,000 |
+| `job_activity` | `user_activity` | Job IDs, at most 1,000,000, read in 50,000-ID statements |
+
+Every job bundle carries metrics, because facts take a job's metrics from its
+newest bundle; an empty metrics component clears older values. State history
+and failure evidence replace a job's earlier values only when a bundle requested
+them. `user_activity` sums non-anonymous jobs per user, UTC creation day and
+`imported` flag, and is the source for engaged-user history before the job
+floor. Failure evidence is decoded inside PostgreSQL and needs PostgreSQL 16 or
+later; older servers report the component unsupported.
+
 The collector reserves identity/generation, reads the CSV, adds the envelope
 and writes gzipped JSON Lines. Empty fields become JSON null; the source's
 NULL/empty-string distinction is not preserved, as no exported field needs it.

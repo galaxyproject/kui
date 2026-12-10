@@ -27,7 +27,7 @@ test('pilot config refuses unrelated datasets, colliding identities and unsafe i
 test('generated Node and Python warehouse schemas agree on field order and exact types', async () => {
   const contract = await readJson('schemas/gxrdb/export-v1.json');
   const warehouse = definitions(contract);
-  assert.deepEqual(JSON.parse(execFileSync('python3',['-c',"import sys,json; sys.path.insert(0,'collector'); import gxrdb; print(json.dumps(gxrdb.table_schemas()))"])), Object.fromEntries(['jobs','numeric_metrics','manifests'].map(n=>[n,warehouse.tables[`intake.${n}`].schema.fields])));
+  assert.deepEqual(JSON.parse(execFileSync('python3',['-c',"import sys,json; sys.path.insert(0,'collector'); import gxrdb; print(json.dumps(gxrdb.table_schemas()))"])), Object.fromEntries(Object.keys(warehouse.tables).filter(k=>k.startsWith('intake.')).map(k=>[k.slice(7),warehouse.tables[k].schema.fields])));
   const fields = warehouse.tables['intake.numeric_metrics'].schema.fields;
   assert.equal(fields.find(f => f.name === 'metric_value_raw').type, 'STRING');
   assert.equal(fields.find(f => f.name === 'job_id').type, 'INTEGER');

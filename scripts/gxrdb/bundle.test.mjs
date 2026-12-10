@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { config, serviceAccount } from './lib.mjs';
 import { sha256, contract, definitions, validateBundle, verifyLoadJobs, exactInt } from './bundle.mjs';
 import { acceptanceSQL } from './receiver.mjs';
+import { rebuildSQL } from './facts.mjs';
 const c=await config();
-function example() {
-  const cap={contractVersion:'1.0.0',galaxyRelease:'26.2',postgresqlVersion:'17.2',exporterBuild:'unit-build',timestampInterpretation:'UTC',numericMetricAllowList:contract.numericMetricAllowList.map(p=>[p.plugin,p.metricName]),textMetrics:[],components:Object.fromEntries(['jobs','numeric_metrics'].map(n=>[n,{schemaVersion:1,status:'supported',columns:[...contract.envelope,...contract.components[n].fields].map(f=>f.name)}]))};
+function example(selection={entity:'jobs',mode:'id_list',ids:['9007199254740993','9223372036854775807']},names=['jobs','numeric_metrics']) {
+  const cap={contractVersion:'1.0.0',galaxyRelease:'26.2',postgresqlVersion:'17.2',exporterBuild:'unit-build',timestampInterpretation:'UTC',numericMetricAllowList:contract.numericMetricAllowList.map(p=>[p.plugin,p.metricName]),textMetrics:[],components:Object.fromEntries(names.map(n=>[n,{schemaVersion:1,status:'supported',columns:[...contract.envelope,...contract.components[n].fields].map(f=>f.name)}]))};
   const capabilitiesJson=JSON.stringify(cap);
   const m={contractVersion:'1.0.0',bundleId:'123e4567-e89b-42d3-a456-426614174000',serverId:c.serverId,sourceEpoch:c.sourceEpoch,observationGeneration:'9007199254740993',observedAt:'2026-11-05T00:00:00.000000Z',
-    selection:{entity:'jobs',mode:'id_list',ids:['9007199254740993','9223372036854775807']},source:{galaxyRelease:'26.2',postgresqlVersion:'17.2',exporterBuild:'unit-build',gxadminVersion:'24',snapshotId:'1:2:',timestampInterpretation:'UTC',capabilitiesSha256:sha256(capabilitiesJson)},requestedComponents:['jobs','numeric_metrics'],
-    components:['jobs','numeric_metrics'].map(name=>({name,schemaVersion:1,status:'complete',rows:0,parts:[{partIndex:0,file:`${name}-00000.jsonl.gz`,rows:0,compressedBytes:100,sha256:'ab'.repeat(32)}]}))};
+    selection,source:{galaxyRelease:'26.2',postgresqlVersion:'17.2',exporterBuild:'unit-build',gxadminVersion:'24',snapshotId:'1:2:',timestampInterpretation:'UTC',capabilitiesSha256:sha256(capabilitiesJson)},requestedComponents:names,
+    components:names.map(name=>({name,schemaVersion:1,status:'complete',rows:0,parts:[{partIndex:0,file:`${name}-00000.jsonl.gz`,rows:0,compressedBytes:100,sha256:'ab'.repeat(32)}]}))};
   const t={capabilitiesJson,parts:m.components.map(x=>({component:x.name,partIndex:0,jobId:`gxrdb_${m.bundleId.replaceAll('-','')}_${x.name}_0_a0_h${'ab'.repeat(32)}`,attempt:0,sha256:'ab'.repeat(32)}))};
   return{m,t};
 }
@@ -50,4 +51,34 @@ test('acceptance transaction has explicit typed column targets and a publication
   const sql=acceptanceSQL(validate(example()),c);
   assert.match(sql,/INSERT INTO .*retained_jobs` \(bundle_id,server_id/);
   assert.match(sql,/COMMIT TRANSACTION/);assert.doesNotMatch(sql,/fact_jobs/);
+});
+
+const range=(entity,low,high)=>({entity,mode:'id_range',lowExclusive:low,highInclusive:high});
+test('user and activity selections carry only their own components and widths',()=>{
+  validate(example(range('users','0','50000'),['users']));
+  validate(example(range('job_activity','0','1000000'),['user_activity']));
+  validate(example(range('jobs','0','50000'),['jobs','numeric_metrics','job_states','failure_evidence']));
+  for (const [selection,names] of [
+    [range('users','0','50001'),['users']],[range('job_activity','0','1000001'),['user_activity']],
+    [{entity:'users',mode:'id_list',ids:['1']},['users']],[range('users','0','10'),['users','jobs']],
+    [range('job_activity','0','10'),['jobs']],[range('jobs','0','10'),['numeric_metrics']],[range('jobs','0','10'),['jobs','users']],
+    [range('jobs','0','10'),['jobs']],[range('jobs','0','10'),['jobs','job_states','failure_evidence']],
+  ]) assert.throws(()=>validate(example(selection,names)),JSON.stringify([selection,names]));
+});
+test('acceptance checks membership per selection and records pending jobs only for jobs',()=>{
+  const jobsSQL=acceptanceSQL(validate(example(range('jobs','0','10'),['jobs','numeric_metrics','job_states','failure_evidence'])),c);
+  for (const child of ['numeric_metrics','job_states','failure_evidence']) assert.match(jobsSQL,new RegExp(`stage_${child} c LEFT JOIN stage_jobs`));
+  const usersSQL=acceptanceSQL(validate(example(range('users','0','10'),['users'])),c);
+  assert.match(usersSQL,/FROM stage_users WHERE NOT \(user_id > @low AND user_id <= @high\)/);
+  const activitySQL=acceptanceSQL(validate(example(range('job_activity','0','10'),['user_activity'])),c);
+  for (const sql of [usersSQL,activitySQL]) { assert.doesNotMatch(sql,/stage_jobs/); assert.match(sql,/@manifest,'\[\]'\)/); }
+});
+test('fact rebuild replaces child snapshots only from bundles that requested them',()=>{
+  const sql=rebuildSQL(c);
+  for (const name of ['job_states','failure_evidence']) {
+    assert.match(sql,new RegExp(`'${name}' IN UNNEST\\(JSON_VALUE_ARRAY\\(o\\.manifest_json,'\\$\\.requestedComponents'\\)\\)`));
+    assert.match(sql,new RegExp(`DELETE FROM \`[^\`]+\\.fact_${name}\` WHERE server_id=@server AND source_epoch=@epoch AND job_id IN \\(SELECT job_id FROM ${name}_jobs\\)`));
+  }
+  assert.match(sql,/PARTITION BY user_id ORDER BY observation_generation DESC/);
+  assert.match(sql,/ASSERT NOT EXISTS\(SELECT 1 FROM activity_ranges a JOIN activity_ranges b/);
 });

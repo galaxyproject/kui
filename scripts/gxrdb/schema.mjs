@@ -1,6 +1,6 @@
 import { readJson, isMain } from './lib.mjs';
 
-const types = { uuid: 'STRING', string: 'STRING', int64: 'INTEGER', utc_timestamp: 'TIMESTAMP', boolean: 'BOOLEAN', decimal_text: 'STRING', json_array_text: 'STRING' };
+const types = { uuid: 'STRING', string: 'STRING', int64: 'INTEGER', utc_timestamp: 'TIMESTAMP', utc_date: 'DATE', boolean: 'BOOLEAN', decimal_text: 'STRING', json_array_text: 'STRING' };
 const field = (name, type, required = false) => ({ name, type, mode: required ? 'REQUIRED' : 'NULLABLE' });
 export function definitions(contract) {
   const out = { contractVersion: contract.contractVersion, tables: {} };
@@ -69,6 +69,14 @@ export function definitions(contract) {
     field('job_count', 'INTEGER', true), field('eligible_terminal_jobs', 'INTEGER', true), field('allocation_jobs', 'INTEGER', true),
     field('pending_jobs', 'INTEGER', true), field('allocated_core_hours', 'BIGNUMERIC'), field('revision_id', 'STRING', true),
   ] }, timePartitioning: { type: 'MONTH', field: 'created_month' }, clustering: { fields: ['server_id', 'source_epoch'] }, requirePartitionFilter: true };
+  for (const name of ['users', 'job_states', 'failure_evidence']) {
+    out.tables[`central.fact_${name}`] = { schema: { fields: [...out.tables[`central.retained_${name}`].schema.fields, field('revision_id', 'STRING', true)] },
+      clustering: { fields: ['server_id', 'source_epoch', name === 'users' ? 'user_id' : 'job_id'] } };
+  }
+  out.tables['central.fact_user_activity'] = { schema: { fields: [
+    field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('user_id', 'INTEGER', true),
+    field('activity_date', 'DATE'), field('imported', 'BOOLEAN'), field('job_count', 'INTEGER', true), field('revision_id', 'STRING', true),
+  ] }, clustering: { fields: ['server_id', 'source_epoch', 'user_id'] } };
   return out;
 }
 if (isMain(import.meta.url)) console.log(JSON.stringify(definitions(await readJson('schemas/gxrdb/export-v1.json')), null, 2));

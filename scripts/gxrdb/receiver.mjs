@@ -24,9 +24,20 @@ export function acceptanceSQL(bundle, c) {
       ASSERT (SELECT COUNT(*) FROM stage_${comp.name})=${comp.rows} AS 'gxrdb_validate_component_rows';
     `;
   }
-  sql += `ASSERT NOT EXISTS (SELECT 1 FROM stage_jobs WHERE NOT ${selectionSQL(m.selection)}) AS 'gxrdb_validate_selection';
-    ASSERT NOT EXISTS (SELECT 1 FROM stage_numeric_metrics m LEFT JOIN stage_jobs j USING(job_id) WHERE j.job_id IS NULL) AS 'gxrdb_validate_job_membership';
-  `;
+  const names = m.components.map(x => x.name);
+  if (m.selection.entity === 'jobs') {
+    sql += `ASSERT NOT EXISTS (SELECT 1 FROM stage_jobs WHERE NOT ${selectionSQL(m.selection)}) AS 'gxrdb_validate_selection';\n`;
+    for (const child of names.filter(x => x !== 'jobs')) {
+      sql += `ASSERT NOT EXISTS (SELECT 1 FROM stage_${child} c LEFT JOIN stage_jobs j USING(job_id) WHERE j.job_id IS NULL) AS 'gxrdb_validate_job_membership';\n`;
+    }
+  }
+  if (m.selection.entity === 'users') {
+    sql += `ASSERT NOT EXISTS (SELECT 1 FROM stage_users WHERE NOT ${selectionSQL(m.selection, 'user_id')}) AS 'gxrdb_validate_selection';\n`;
+  }
+  const pendingJobs = names.includes('jobs')
+    ? `TO_JSON_STRING(ARRAY(SELECT AS STRUCT CAST(j.job_id AS STRING) AS id, FORMAT_DATE('%Y-%m',DATE(j.create_time)) AS month
+          FROM stage_jobs j WHERE NOT ${settledSQL('j','TIMESTAMP(@observed)')} ORDER BY j.job_id))`
+    : `'[]'`;
   for (const comp of m.components) {
     const columns = definitions.tables[`central.retained_${comp.name}`].schema.fields.map(f => f.name).join(',');
     sql += `INSERT INTO ${central(`retained_${comp.name}`)} (${columns}) SELECT ${columns} FROM stage_${comp.name};\n`;
@@ -37,9 +48,7 @@ export function acceptanceSQL(bundle, c) {
     INSERT INTO ${central('acceptance_records')} (bundle_id,server_id,source_epoch,observation_generation,manifest_sha256,status,reason_code,recorded_at)
       VALUES (@id,@server,@epoch,@generation,@hash,'accepted',NULL,CURRENT_TIMESTAMP());
     INSERT INTO ${central('org_receipts')} (bundle_id,server_id,source_epoch,observation_generation,manifest_sha256,status,reason_code,recorded_at,manifest_json,pending_jobs_json)
-      VALUES (@id,@server,@epoch,@generation,@hash,'accepted',NULL,CURRENT_TIMESTAMP(),@manifest,
-        TO_JSON_STRING(ARRAY(SELECT AS STRUCT CAST(j.job_id AS STRING) AS id, FORMAT_DATE('%Y-%m',DATE(j.create_time)) AS month
-          FROM stage_jobs j WHERE NOT ${settledSQL('j','TIMESTAMP(@observed)')} ORDER BY j.job_id)));
+      VALUES (@id,@server,@epoch,@generation,@hash,'accepted',NULL,CURRENT_TIMESTAMP(),@manifest,${pendingJobs});
     END IF;
     COMMIT TRANSACTION;`;
   return sql;

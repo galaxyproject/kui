@@ -10,6 +10,13 @@ const ajv = new Ajv2020({ strict: false, allErrors: false }); addFormats(ajv);
 for (const [name,positive] of [['int64',false],['int64-positive',true]]) ajv.addFormat(name,{type:'string',validate:value=>{try { exactInt(value,positive); return true; } catch { return false; }}});
 const valid = ajv.compile(await readJson('schemas/gxrdb/manifest-v1.schema.json'));
 const MAX = 9223372036854775807n;
+export const ENTITIES = {
+  // Facts take metrics from each job's newest bundle, so every job bundle carries them.
+  jobs: { required: ['jobs', 'numeric_metrics'], optional: ['job_states', 'failure_evidence'], maxRangeWidth: 50000n },
+  users: { required: ['users'], optional: [], maxRangeWidth: 50000n },
+  job_activity: { required: ['user_activity'], optional: [], maxRangeWidth: 1000000n },
+};
+const ROW_LIMITS = { jobs: 50000, users: 50000 };
 export const sha256 = raw => createHash('sha256').update(raw).digest('hex');
 export class BundleError extends Error { constructor(code) { super(code); this.name = 'BundleError'; } }
 export function check(condition, code) { if (!condition) throw new BundleError(code); }
@@ -24,27 +31,28 @@ export function validateBundle(raw, transportRaw, c, envelope) {
   check(m.serverId === c.serverId && m.sourceEpoch === c.sourceEpoch, 'unknown_source');
   const release = /^(\d+)\.(\d+)(?:[.\-+].*)?$/.exec(m.source.galaxyRelease);
   check(release && (BigInt(release[1]) > 26n || (release[1] === '26' && BigInt(release[2]) >= 1n)), 'unsupported_galaxy_release');
-  check(m.selection.entity === 'jobs', 'unsupported_selection');
+  const entity = ENTITIES[m.selection.entity];
+  check(entity, 'unsupported_selection');
   if (m.selection.mode === 'id_range') {
     const lo = BigInt(m.selection.lowExclusive), hi = BigInt(m.selection.highInclusive);
-    check(hi >= lo && hi - lo <= 50000n, 'unbounded_selection');
+    check(hi >= lo && hi - lo <= entity.maxRangeWidth, 'unbounded_selection');
   } else {
-    check(m.selection.mode === 'id_list', 'unsupported_selection');
+    check(m.selection.mode === 'id_list' && m.selection.entity === 'jobs', 'unsupported_selection');
     check(m.selection.ids.length <= 50000, 'unbounded_selection');
   }
-  const names = ['jobs', 'numeric_metrics'];
-  check(JSON.stringify([...m.requestedComponents].sort()) === JSON.stringify(names), 'component_set');
-  check(m.components.length === 2 && new Set(m.components.map(x => x.name)).size === 2, 'component_set');
+  const names = [...m.requestedComponents].sort();
+  check(entity.required.every(x => names.includes(x)) && names.every(x => entity.required.includes(x) || entity.optional.includes(x)), 'component_set');
+  check(JSON.stringify(m.components.map(x => x.name).sort()) === JSON.stringify(names), 'component_set');
   check(t && Object.keys(t).sort().join() === 'capabilitiesJson,parts' && Array.isArray(t.parts) && typeof t.capabilitiesJson === 'string', 'transport_schema');
   check(sha256(t.capabilitiesJson) === m.source.capabilitiesSha256, 'capability_hash');
   let cap; try { cap = JSON.parse(t.capabilitiesJson); } catch { throw new BundleError('capability_json'); }
   check(cap.contractVersion === m.contractVersion && cap.galaxyRelease === m.source.galaxyRelease && cap.postgresqlVersion === m.source.postgresqlVersion && cap.exporterBuild === m.source.exporterBuild && cap.timestampInterpretation === 'UTC', 'capability_mismatch');
   let parts = 0, bytes = 0;
   for (const component of m.components) {
-    check(names.includes(component.name) && component.status === 'complete' && component.parts.length <= 100, 'unsupported_component');
+    check(component.status === 'complete' && component.parts.length <= 100, 'unsupported_component');
     const columns = [...contract.envelope, ...contract.components[component.name].fields].map(f => f.name);
     check(cap.components?.[component.name]?.schemaVersion === component.schemaVersion && cap.components?.[component.name]?.status === 'supported' && JSON.stringify(cap.components[component.name].columns) === JSON.stringify(columns), 'capability_columns');
-    check(component.rows <= (component.name === 'jobs' ? 50000 : 5000000), 'row_budget');
+    check(component.rows <= (ROW_LIMITS[component.name] ?? 5000000), 'row_budget');
     let rows = 0;
     for (const [index, part] of component.parts.entries()) {
       check(part.partIndex === index && part.file === `${component.name}-${String(index).padStart(5, '0')}.jsonl.gz`, 'part_identity');

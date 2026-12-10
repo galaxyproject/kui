@@ -5,12 +5,19 @@ import subprocess
 import time
 
 
-QUEUES = ('discovery', 'pending', 'backfill')
+QUEUES = ('discovery', 'pending', 'backfill', 'users', 'activity')
+FAMILY_QUEUES = ('users', 'activity')
 DEFAULT_BUDGETS = {
     'discovery': {'bundles': 16, 'seconds': 1800, 'queryBytes': 2147483648},
     'pending': {'bundles': 4, 'seconds': 600, 'queryBytes': 1073741824},
     'backfill': {'bundles': 32, 'seconds': 3000, 'queryBytes': 2147483648},
+    'users': {'bundles': 8, 'seconds': 600, 'queryBytes': 1073741824},
+    'activity': {'bundles': 4, 'seconds': 3000, 'queryBytes': 2147483648},
 }
+WATERMARKS = {'discovery': 'watermark', 'backfill': 'backfillWatermark', 'users': 'usersWatermark', 'activity': 'activityWatermark'}
+JOB_COMPONENTS = ('jobs', 'numeric_metrics', 'job_states', 'failure_evidence')
+REQUIRED_JOB_COMPONENTS = ('jobs', 'numeric_metrics')
+LIMITS = {'activityRangeWidth': (500000, 1000000), 'activityMaxRows': (2000000, 5000000), 'activityMaxRuntimeSeconds': (1800, 3600)}
 
 
 def monthly_configuration(c):
@@ -26,12 +33,23 @@ def monthly_configuration(c):
             budget.setdefault(key, value)
             if type(budget[key]) is not int or budget[key] < 1:
                 raise ValueError('invalid_monthly_budget')
+    families = policy.setdefault('families', {})
+    for name in FAMILY_QUEUES:
+        if type(families.setdefault(name, False)) is not bool:
+            raise ValueError('invalid_monthly_policy')
+    components = policy.setdefault('jobComponents', ['jobs', 'numeric_metrics'])
+    if not set(REQUIRED_JOB_COMPONENTS) <= set(components) <= set(JOB_COMPONENTS):
+        raise ValueError('invalid_monthly_policy')
+    policy.setdefault('activityFloor', '2016-01-01T00:00:00Z')
+    for key, (default, maximum) in LIMITS.items():
+        if type(policy.setdefault(key, default)) is not int or not 1 <= policy[key] <= maximum:
+            raise ValueError('invalid_monthly_policy')
     return policy
 
 
 def cycle(context, pending):
     return {'month': context['cycle'], 'cutoff': context['cutoff'], 'high': context['target'],
-            'pendingIds': sorted(pending, key=int), 'pendingDone': []}
+            'usersHigh': context.get('usersTarget'), 'pendingIds': sorted(pending, key=int), 'pendingDone': []}
 
 
 def initialize(state, context):
@@ -44,9 +62,9 @@ def initialize(state, context):
 
 
 def advance(lifecycle, queue, low, high):
-    key = 'watermark' if queue == 'discovery' else 'backfillWatermark'
-    through = int(lifecycle[key])
-    ranges = sorted(lifecycle['ranges'][queue] + [[int(low), int(high)]])
+    key = WATERMARKS[queue]
+    through = int(lifecycle.setdefault(key, '0'))
+    ranges = sorted(lifecycle['ranges'].setdefault(queue, []) + [[int(low), int(high)]])
     remaining = []
     for lo, hi in ranges:
         if lo <= through:
@@ -67,7 +85,15 @@ def apply_observation(state, manifest, pending_rows):
         lifecycle = state['lifecycle']
         if lifecycle['cycle']['month'] != context['cycle']:
             lifecycle['cycle'] = cycle(context, state['pendingJobs'])
+        if context.get('usersTarget') and not lifecycle['cycle'].get('usersHigh'):
+            lifecycle['cycle']['usersHigh'] = context['usersTarget']
+        if 'activityStart' in context and 'activityStart' not in lifecycle:
+            lifecycle.update(activityStart=context['activityStart'], activityEnd=context['activityEnd'], activityWatermark=context['activityStart'])
     selection = manifest['selection']
+    if selection['entity'] != 'jobs':
+        if context:
+            advance(lifecycle, context['queue'], selection['lowExclusive'], selection['highInclusive'])
+        return
     months = state.setdefault('pendingMonths', {})
     pending = set(state['pendingJobs'])
     if selection['mode'] == 'id_list':
@@ -141,9 +167,23 @@ class Monthly:
     def context(self, queue):
         lifecycle = self.collector.state['lifecycle']
         current = lifecycle['cycle']
-        return {'queue': queue, 'cycle': current['month'], 'cutoff': current['cutoff'],
+        context = {'queue': queue, 'cycle': current['month'], 'cutoff': current['cutoff'],
                 'target': current['high'], 'floor': lifecycle['floor'],
                 **{key: lifecycle[key] for key in ['discoveryBase','backfillStart','backfillEnd']}}
+        if current.get('usersHigh'):
+            context['usersTarget'] = current['usersHigh']
+        if 'activityStart' in lifecycle:
+            context.update(activityStart=lifecycle['activityStart'], activityEnd=lifecycle['activityEnd'])
+        return context
+
+    def request_options(self, queue):
+        if queue == 'users':
+            return {'components': ['users']}
+        if queue == 'activity':
+            return {'components': ['user_activity'], 'limits': {'maxRangeWidth': self.policy['activityRangeWidth'],
+                'maxRows': self.policy['activityMaxRows'],
+                'maxRuntimeSeconds': min(self.collector.c['maxRuntimeSeconds'], self.policy['activityMaxRuntimeSeconds'])}}
+        return {'components': self.policy['jobComponents']}
 
     def requests(self, queue):
         c = self.collector
@@ -162,13 +202,22 @@ class Monthly:
                     done.update(request['selection']['ids'])
             ids = [x for x in current['pendingIds'] if x not in done][:c.c['maxRows']]
             return {'entity':'jobs','mode':'id_list','ids':ids} if ids else None
-        key = 'watermark' if queue == 'discovery' else 'backfillWatermark'
-        low = max([int(lifecycle[key])] + [int(r['selection']['highInclusive']) for r in waiting])
-        end = int(current['high'] if queue == 'discovery' else lifecycle['backfillEnd'])
-        if low >= end:
+        entity, width = 'jobs', c.c['maxRangeWidth']
+        if queue == 'discovery':
+            end = current['high']
+        elif queue == 'backfill':
+            end = lifecycle['backfillEnd']
+        elif queue == 'users':
+            entity, end = 'users', current.get('usersHigh')
+        else:
+            entity, width, end = 'job_activity', self.policy['activityRangeWidth'], lifecycle.get('activityEnd')
+        if end is None:
             return None
-        return {'entity':'jobs','mode':'id_range','lowExclusive':str(low),
-                'highInclusive':str(min(low+c.c['maxRangeWidth'], end))}
+        low = max([int(lifecycle.get(WATERMARKS[queue], '0'))] + [int(r['selection']['highInclusive']) for r in waiting])
+        if low >= int(end):
+            return None
+        return {'entity':entity,'mode':'id_range','lowExclusive':str(low),
+                'highInclusive':str(min(low+width, int(end)))}
 
     def run(self, bounds=None, now=None):
         c = self.collector
@@ -206,11 +255,25 @@ class Monthly:
             raise ValueError('collection_floor_changed')
         unfinished = c.state['pending'] or int(lifecycle['watermark']) < int(current['high']) or set(current['pendingIds'])-set(current['pendingDone'])
         # A new monthly snapshot starts only after the previous cycle's work is accepted.
+        users_high = str(int(bounds['maxUserId'])) if bounds.get('maxUserId') is not None else None
         if current['month'] != month and not unfinished:
-            lifecycle['cycle'] = cycle({'cycle':month, 'cutoff':bounds['createdBefore'], 'target':high}, c.state['pendingJobs'])
+            lifecycle['cycle'] = cycle({'cycle':month, 'cutoff':bounds['createdBefore'], 'target':high, 'usersTarget':users_high}, c.state['pendingJobs'])
+            c.save()
+        current = lifecycle['cycle']
+        if self.policy['families']['users'] and not current.get('usersHigh') and users_high:
+            current['usersHigh'] = users_high
+            c.save()
+        if self.policy['families']['activity'] and 'activityStart' not in lifecycle:
+            floor_id = bounds['activityFloorId'] if 'activityFloorId' in bounds else source_bounds(c.c, cutoff, self.policy['activityFloor'])['floorId']
+            end = int(lifecycle['discoveryBase'])
+            start = min(max(0, int(floor_id)-1-self.policy['floorMarginIds']), end) if floor_id else end
+            lifecycle.update(activityStart=str(start), activityEnd=str(end), activityWatermark=str(start))
             c.save()
         results = {q:{'submitted':0,'status':'not_run'} for q in QUEUES}
         for queue in QUEUES:
+            if queue in FAMILY_QUEUES and not self.policy['families'][queue]:
+                results[queue] = {'submitted': 0, 'status': 'disabled'}
+                continue
             c.active_queue = queue
             budget = self.policy[queue]
             deadline, remaining = c.api.deadline, c.api.remaining
@@ -225,7 +288,7 @@ class Monthly:
                     if selection is None:
                         break
                     c.api.check_time()
-                    if not c.collect(selection, self.context(queue)):
+                    if not c.collect(selection, self.context(queue), **self.request_options(queue)):
                         status = 'awaiting_acceptance'
                         break
                     submitted += 1
@@ -259,4 +322,6 @@ class Monthly:
                 'backfillStart':lifecycle['backfillStart'], 'discoveryWatermark': lifecycle['watermark'],
                 'discoveryTarget': lifecycle['cycle']['high'],
                 'backfillWatermark': lifecycle['backfillWatermark'], 'backfillEnd': lifecycle['backfillEnd'],
+                'usersWatermark': lifecycle.get('usersWatermark', '0'), 'usersTarget': lifecycle['cycle'].get('usersHigh'),
+                'activityWatermark': lifecycle.get('activityWatermark'), 'activityEnd': lifecycle.get('activityEnd'),
                 'pendingByMonth': months}

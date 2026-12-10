@@ -130,3 +130,76 @@ class Packaging(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def family_fixture(source, selection, rows, floor=None):
+    source.mkdir(parents=True)
+    request = {'serverId': 'usegalaxy-org', 'sourceEpoch': 'test', 'bundleId': ID,
+               'observationGeneration': '7', 'timestampInterpretation': 'UTC', 'maxRows': 500,
+               'maxRuntimeSeconds': 180, 'maxOutputBytes': 16777216, 'selection': selection, 'components': list(rows)}
+    if floor:
+        request['collection'] = {'floor': floor}
+    cap = {'formatVersion': 1, 'galaxyRelease': '26.2', 'postgresqlVersion': '17.2', 'gxadminVersion': 'branch',
+           'exporterBuild': 'fixture-build', 'timestampInterpretation': 'UTC', 'components': {}}
+    for name, payload in rows.items():
+        columns = [f['name'] for f in SCHEMAS[name]][5:]
+        cap['components'][name] = {'schemaVersion': 1, 'status': 'supported', 'columns': columns}
+        with (source/(name+'.csv')).open('w', newline='') as out:
+            writer = csv.writer(out, lineterminator='\n')
+            writer.writerow(columns)
+            writer.writerows(payload)
+    g.atomic(source/'metadata.json', {'formatVersion': 1, 'selection': selection, 'components': list(rows),
+        'observedAt': '2026-12-10T00:00:00.000000Z', 'snapshotId': '1:2:', 'capabilities': cap,
+        'rows': {name: len(payload) for name, payload in rows.items()}})
+    return request
+
+
+def bundle_rows(bundle, name):
+    m = json.loads((bundle/'manifest.json').read_text())
+    component = next(x for x in m['components'] if x['name'] == name)
+    with gzip.open(bundle/component['parts'][0]['file'], 'rt', newline='') as inp:
+        return [json.loads(line) for line in inp]
+
+
+class FamilyPackaging(unittest.TestCase):
+    def test_job_children_follow_the_job_floor(self):
+        job = lambda i, created: [i, created, created, 'ok', 'tool', '1', '26.2', 'local', 'h', 'r', '5', '0', '', 'f']
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            request = family_fixture(root/'source', {'entity': 'jobs', 'mode': 'id_range', 'lowExclusive': '0', 'highInclusive': '2'}, {
+                'jobs': [job('1', '2025-12-31T23:00:00.000000Z'), job('2', '2026-01-01T01:00:00.000000Z')],
+                'job_states': [['10', '1', '2025-12-31T23:00:00.000000Z', 'ok'], ['11', '2', '2026-01-01T01:00:00.000000Z', 'ok']],
+                'failure_evidence': [['1', 'job_messages', '0', 'exit_code', '137', '1.1', '', '', 'unknown', 'observed'],
+                                     ['2', 'job_messages', '0', '', '', '', '', '', 'unknown', 'invalid_encoding']]},
+                floor='2026-01-01T00:00:00+00:00')
+            g.package_source(root/'source', root/'bundle', request, SCHEMAS)
+            m = json.loads((root/'bundle/manifest.json').read_text())
+            self.assertEqual(m['requestedComponents'], ['jobs', 'job_states', 'failure_evidence'])
+            for name in m['requestedComponents']:
+                self.assertEqual({r['job_id'] for r in bundle_rows(root/'bundle', name)}, {'2'})
+            self.assertEqual(bundle_rows(root/'bundle', 'failure_evidence')[0]['evidence_status'], 'invalid_encoding')
+
+    def test_users_and_activity_are_not_floor_filtered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            users = family_fixture(root/'users-source', {'entity': 'users', 'mode': 'id_range', 'lowExclusive': '0', 'highInclusive': '2'},
+                {'users': [['1', '2015-06-01T08:00:00.000000Z', '', 'f', 'f', 't'], ['2', '2026-11-06T07:00:00.000000Z', '', 't', 'f', 'f']]},
+                floor='2026-01-01T00:00:00+00:00')
+            g.package_source(root/'users-source', root/'users', users, SCHEMAS)
+            rows = bundle_rows(root/'users', 'users')
+            self.assertEqual([r['user_id'] for r in rows], ['1', '2'])
+            self.assertEqual((rows[0]['deleted'], rows[1]['deleted'], rows[0]['update_time']), (False, True, None))
+            activity = family_fixture(root/'activity-source', {'entity': 'job_activity', 'mode': 'id_range', 'lowExclusive': '0', 'highInclusive': '500000'},
+                {'user_activity': [['1', '2016-03-01', 'f', '4'], ['1', '2016-03-01', '', '1']]}, floor='2026-01-01T00:00:00+00:00')
+            g.package_source(root/'activity-source', root/'activity', activity, SCHEMAS)
+            rows = bundle_rows(root/'activity', 'user_activity')
+            self.assertEqual([(r['activity_date'], r['imported'], r['job_count']) for r in rows], [('2016-03-01', False, '4'), ('2016-03-01', None, '1')])
+
+    def test_source_component_set_must_match_the_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            request = family_fixture(root/'source', {'entity': 'users', 'mode': 'id_range', 'lowExclusive': '0', 'highInclusive': '1'},
+                {'users': [['1', '', '', 'f', 'f', 't']]})
+            request['components'] = ['users', 'jobs']
+            with self.assertRaisesRegex(ValueError, 'source_components_mismatch'):
+                g.package_source(root/'source', root/'bundle', request, SCHEMAS)

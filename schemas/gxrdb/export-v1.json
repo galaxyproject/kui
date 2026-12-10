@@ -639,6 +639,37 @@
           "nullable": false
         }
       ]
+    },
+    "user_activity": {
+      "grain": "One (user, UTC creation day, imported flag) total for the jobs in one job-ID range; ranges do not overlap",
+      "source": "job",
+      "key": [
+        "user_id",
+        "activity_date",
+        "imported"
+      ],
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "int64",
+          "nullable": false
+        },
+        {
+          "name": "activity_date",
+          "type": "utc_date",
+          "nullable": true
+        },
+        {
+          "name": "imported",
+          "type": "boolean",
+          "nullable": true
+        },
+        {
+          "name": "job_count",
+          "type": "int64",
+          "nullable": false
+        }
+      ]
     }
   },
   "numericMetricAllowList": [
@@ -831,6 +862,12 @@
       "unsupported_relationship",
       "cycle",
       "depth_limit"
+    ],
+    "evidence_status": [
+      "observed",
+      "unsupported_type",
+      "invalid_encoding",
+      "unsupported_encoding"
     ]
   },
   "jobStates": {

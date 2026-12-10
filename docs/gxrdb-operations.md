@@ -57,6 +57,21 @@ bundles and 50 minutes, all within the global one-hour run limit. The global one
 limit still apply. Source/lock timeouts remain finite, with one reader and a
 local exclusive lock. Empty ranges advance progress after acceptance.
 
+Two further queues are off by default and enabled in `monthly.families`:
+
+- `users`: a one-time backfill of all accounts by user-ID range, then new
+  accounts up to each cycle's highest user ID. Account flags are as observed;
+  re-export a range explicitly to refresh them. Budget: eight bundles and ten
+  minutes per run.
+- `activity`: a single pass of per-user daily job counts from
+  `monthly.activityFloor` (default 2016-01-01, less the ID margin) up to the job
+  collection's starting point, in `activityRangeWidth` (500,000) job-ID ranges
+  with `activityMaxRows` (2,000,000) and `activityMaxRuntimeSeconds` (1,800)
+  limits. Budget: four bundles and 50 minutes per run.
+
+`monthly.jobComponents` (default `jobs`, `numeric_metrics`) adds `job_states`
+and `failure_evidence` to job bundles. Metrics cannot be omitted.
+
 In `kui.conf`, set `GXRDB_ENABLED=true` and `GXRDB_COLLECTOR_CONFIG`.
 `GXRDB_BOUNDS_FILE` is only for development overrides. Normal monthly `kui.sh`
 runs private collection after the legacy aggregate uploads.
@@ -146,7 +161,9 @@ A rejected bundle requires diagnosis followed by explicit fresh extraction:
 python3 collector/gxrdb.py /private/path/gxrdb.json --retry-rejected BUNDLE_UUID
 ```
 
-The rejected files remain archived locally. Do not edit completed bundles.
+The retry keeps the original components, limits and queue, with a new bundle
+ID and generation and the current cycle's collection lineage. The rejected
+files remain archived locally. Do not edit completed bundles.
 
 ## Facts and monthly counts
 
@@ -168,6 +185,12 @@ discovery prefix (`collecting`), a captured month with pending jobs (`pending`),
 and zero pending jobs after the requested prefix is collected (`complete`).
 Counts are as of the recorded source cutoff, including for an ongoing month.
 Missing months do not become zero merely because no rows have arrived.
+
+The same transaction maintains `fact_users` (newest observation per account),
+`fact_job_states` and `fact_failure_evidence` (each job's rows from its newest
+bundle that requested the component, including an empty set) and
+`fact_user_activity` (newest bundle per activity range, summed per user, day and
+`imported` flag; overlapping ranges abort the rebuild).
 
 ## Central operation and access
 

@@ -3,6 +3,48 @@ import { randomUUID } from 'node:crypto';
 import { tableName } from './lib.mjs';
 import { contract, definitions, settledSQL } from './bundle.mjs';
 
+const scope = (alias = '') => `${alias ? alias + '.' : ''}server_id=@server AND ${alias ? alias + '.' : ''}source_epoch=@epoch`;
+const requested = (alias, name) => `'${name}' IN UNNEST(JSON_VALUE_ARRAY(${alias}.manifest_json,'$.requestedComponents'))`;
+const entity = (alias, name) => `JSON_VALUE(${alias}.manifest_json,'$.selection.entity')='${name}'`;
+function familySQL(t) {
+  const columns = name => definitions.tables[`central.retained_${name}`].schema.fields.map(f => f.name);
+  let sql = '';
+  for (const name of ['job_states', 'failure_evidence']) {
+    const fields = columns(name);
+    sql += `
+    CREATE TEMP TABLE ${name}_jobs AS SELECT DISTINCT j.job_id FROM ${t('retained_jobs')} j JOIN todo x ON x.bundle_id=j.bundle_id
+      WHERE ${scope('j')} AND ${requested('x', name)};
+    CREATE TEMP TABLE ${name}_latest AS SELECT j.job_id,j.bundle_id FROM ${t('retained_jobs')} j JOIN ${name}_jobs USING(job_id)
+      JOIN ${t('retained_manifests')} o ON o.bundle_id=j.bundle_id
+      WHERE ${scope('j')} AND ${requested('o', name)}
+      QUALIFY ROW_NUMBER() OVER(PARTITION BY j.job_id ORDER BY j.observation_generation DESC)=1;
+    DELETE FROM ${t(`fact_${name}`)} WHERE ${scope()} AND job_id IN (SELECT job_id FROM ${name}_jobs);
+    INSERT INTO ${t(`fact_${name}`)} (${fields.join(',')},revision_id)
+      SELECT ${fields.map(f => `r.${f}`).join(',')},@revision FROM ${t(`retained_${name}`)} r
+      JOIN ${name}_latest l ON r.bundle_id=l.bundle_id AND r.job_id=l.job_id WHERE ${scope('r')};`;
+  }
+  const users = columns('users');
+  sql += `
+    IF EXISTS(SELECT 1 FROM todo x WHERE ${entity('x', 'users')}) THEN
+      DELETE FROM ${t('fact_users')} WHERE ${scope()};
+      INSERT INTO ${t('fact_users')} (${users.join(',')},revision_id)
+        SELECT ${users.join(',')},@revision FROM ${t('retained_users')} WHERE ${scope()}
+        QUALIFY ROW_NUMBER() OVER(PARTITION BY user_id ORDER BY observation_generation DESC)=1;
+    END IF;
+    IF EXISTS(SELECT 1 FROM todo x WHERE ${entity('x', 'job_activity')}) THEN
+      CREATE TEMP TABLE activity_ranges AS SELECT o.bundle_id,o.selection_low,o.selection_high FROM ${t('retained_manifests')} o
+        WHERE ${scope('o')} AND ${entity('o', 'job_activity')}
+        QUALIFY ROW_NUMBER() OVER(PARTITION BY o.selection_low,o.selection_high ORDER BY o.observation_generation DESC)=1;
+      ASSERT NOT EXISTS(SELECT 1 FROM activity_ranges a JOIN activity_ranges b ON a.bundle_id<b.bundle_id
+        AND a.selection_low<b.selection_high AND b.selection_low<a.selection_high) AS 'activity_ranges_overlap';
+      DELETE FROM ${t('fact_user_activity')} WHERE ${scope()};
+      INSERT INTO ${t('fact_user_activity')} (server_id,source_epoch,user_id,activity_date,imported,job_count,revision_id)
+        SELECT @server,@epoch,r.user_id,r.activity_date,r.imported,SUM(r.job_count),@revision FROM ${t('retained_user_activity')} r
+        JOIN activity_ranges USING(bundle_id) WHERE ${scope('r')}
+        GROUP BY r.user_id,r.activity_date,r.imported;
+    END IF;`;
+  return sql;
+}
 export function rebuildSQL(c, progress = null) {
   const t = id => tableName(c,c.centralDataset,id);
   const jobFields = contract.components.jobs.fields.map(f => f.name);
@@ -91,6 +133,7 @@ export function rebuildSQL(c, progress = null) {
       DELETE FROM ${t('fact_jobs')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IS NULL;
       INSERT INTO ${t('fact_jobs')} (${factFields}) SELECT ${factFields} FROM replacement WHERE created_month IS NULL;
     END IF;
+    ${familySQL(t)}
     INSERT INTO ${t('applied_bundles')} SELECT bundle_id,server_id,source_epoch,@revision,CURRENT_TIMESTAMP() FROM todo;
   END IF;
   ${progress ? progressSQL(c) : ''}

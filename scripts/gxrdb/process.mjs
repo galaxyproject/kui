@@ -36,7 +36,7 @@ export async function processBundles(bq,c,options={}) {
   for (const row of submissions) {
     try {
       const result = await acceptBundle(row.manifest_json,row.transport_json,c,budget,options.jobClient??bq,{envelope:row,...options});
-      if (!result.replay) { accepted++; acceptedJobs += result.manifest.components.find(x=>x.name==='jobs').rows; }
+      if (!result.replay) { accepted++; acceptedJobs += result.manifest.components.find(x=>x.name==='jobs')?.rows ?? 0; }
     } catch (error) {
       if (!(error instanceof BundleError)) throw error;
       await quarantine(row.manifest_json,row.transport_json,c,budget,error.message);
