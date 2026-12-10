@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "server": "usegalaxy-org",
-  "generatedAt": "2026-11-04T14:48:07.523Z",
+  "generatedAt": "2026-12-10T16:59:26.193Z",
   "months": [
     {
       "month": "2022-05",
@@ -1309,6 +1309,31 @@
         "total_workflows": 545422,
         "total_workflow_invocations": 1006537,
         "tool_installs": 9117
+      }
+    },
+    {
+      "month": "2026-11",
+      "users": {
+        "total_registered": 508330,
+        "new_registrations": 7102,
+        "engaged": 11297,
+        "engaged_day_plus": 5413,
+        "new_engaged_day_plus": 2161
+      },
+      "jobs": {
+        "total_jobs": 81705336,
+        "month_jobs": 800051,
+        "by_new_users": 221474,
+        "by_new_users_engaged_day_plus": 172003,
+        "errored": 63983,
+        "errored_by_new_users": 27275
+      },
+      "usage": {
+        "total_histories": 42608236,
+        "total_datasets": 155531166,
+        "total_workflows": 551557,
+        "total_workflow_invocations": 1015883,
+        "tool_installs": 9614
       }
     }
   ]

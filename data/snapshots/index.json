@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-04T14:48:07.523Z",
+  "generatedAt": "2026-12-10T16:59:26.193Z",
   "servers": [
     {
       "server": "usegalaxy-org",
       "firstMonth": "2022-05",
-      "latestMonth": "2026-10",
-      "monthCount": 54
+      "latestMonth": "2026-11",
+      "monthCount": 55
     },
     {
       "server": "usegalaxy-eu",
       "firstMonth": "2023-05",
-      "latestMonth": "2026-10",
-      "monthCount": 42
+      "latestMonth": "2026-11",
+      "monthCount": 43
     },
     {
       "server": "usegalaxy-au",
       "firstMonth": "2022-09",
-      "latestMonth": "2026-10",
-      "monthCount": 50
+      "latestMonth": "2026-11",
+      "monthCount": 51
     },
     {
       "server": "usegalaxy-fr",
