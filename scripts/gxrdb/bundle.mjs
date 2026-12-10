@@ -12,7 +12,7 @@ const valid = ajv.compile(await readJson('schemas/gxrdb/manifest-v1.schema.json'
 const MAX = 9223372036854775807n;
 export const ENTITIES = {
   // Facts take metrics from each job's newest bundle, so every job bundle carries them.
-  jobs: { required: ['jobs', 'numeric_metrics'], optional: ['job_states', 'failure_evidence'], maxRangeWidth: 50000n },
+  jobs: { required: ['jobs', 'numeric_metrics'], optional: ['job_states', 'failure_evidence', 'job_datasets', 'dataset_features', 'dataset_numeric_features'], maxRangeWidth: 50000n },
   users: { required: ['users'], optional: [], maxRangeWidth: 50000n },
   job_activity: { required: ['user_activity'], optional: [], maxRangeWidth: 1000000n },
 };
@@ -43,6 +43,9 @@ export function validateBundle(raw, transportRaw, c, envelope) {
   const names = [...m.requestedComponents].sort();
   check(entity.required.every(x => names.includes(x)) && names.every(x => entity.required.includes(x) || entity.optional.includes(x)), 'component_set');
   check(JSON.stringify(m.components.map(x => x.name).sort()) === JSON.stringify(names), 'component_set');
+  for (const [child, parent] of [['dataset_features', 'job_datasets'], ['dataset_numeric_features', 'dataset_features']]) {
+    check(!names.includes(child) || names.includes(parent), 'component_set');
+  }
   check(t && Object.keys(t).sort().join() === 'capabilitiesJson,parts' && Array.isArray(t.parts) && typeof t.capabilitiesJson === 'string', 'transport_schema');
   check(sha256(t.capabilitiesJson) === m.source.capabilitiesSha256, 'capability_hash');
   let cap; try { cap = JSON.parse(t.capabilitiesJson); } catch { throw new BundleError('capability_json'); }

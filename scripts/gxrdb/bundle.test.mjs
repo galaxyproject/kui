@@ -82,3 +82,16 @@ test('fact rebuild replaces child snapshots only from bundles that requested the
   assert.match(sql,/PARTITION BY user_id ORDER BY observation_generation DESC/);
   assert.match(sql,/ASSERT NOT EXISTS\(SELECT 1 FROM activity_ranges a JOIN activity_ranges b/);
 });
+
+test('dataset components need their parents and match the bundle links',()=>{
+  const all=['jobs','numeric_metrics','job_datasets','dataset_features','dataset_numeric_features'];
+  const sql=acceptanceSQL(validate(example(range('jobs','0','10'),all)),c);
+  assert.match(sql,/stage_job_datasets c LEFT JOIN stage_jobs/);
+  assert.doesNotMatch(sql,/stage_dataset_features c LEFT JOIN stage_jobs/);
+  assert.match(sql,/FROM stage_dataset_features f WHERE NOT EXISTS \(SELECT 1 FROM stage_job_datasets l WHERE f\.dataset_instance_type=l\.dataset_instance_type AND f\.dataset_instance_id=l\.dataset_instance_id AND f\.requested_version IS NOT DISTINCT FROM l\.dataset_version\)/);
+  for (const names of [['jobs','numeric_metrics','dataset_features'],['jobs','numeric_metrics','job_datasets','dataset_numeric_features']])
+    assert.throws(()=>validate(example(range('jobs','0','10'),names)));
+  const rebuild=rebuildSQL(c);
+  assert.match(rebuild,/DELETE FROM `[^`]+\.fact_job_io` WHERE server_id=@server AND source_epoch=@epoch AND job_id IN \(SELECT job_id FROM job_datasets_jobs\)/);
+  assert.match(rebuild,/f\.requested_version IS NOT DISTINCT FROM l\.dataset_version/);
+});

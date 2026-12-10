@@ -69,8 +69,10 @@ Two further queues are off by default and enabled in `monthly.families`:
   with `activityMaxRows` (2,000,000) and `activityMaxRuntimeSeconds` (1,800)
   limits. Budget: four bundles and 50 minutes per run.
 
-`monthly.jobComponents` (default `jobs`, `numeric_metrics`) adds `job_states`
-and `failure_evidence` to job bundles. Metrics cannot be omitted.
+`monthly.jobComponents` (default `jobs`, `numeric_metrics`) adds `job_states`,
+`failure_evidence`, `job_datasets`, `dataset_features` and
+`dataset_numeric_features` to job bundles. Metrics cannot be omitted, and each
+dataset feature component needs the component it describes.
 
 In `kui.conf`, set `GXRDB_ENABLED=true` and `GXRDB_COLLECTOR_CONFIG`.
 `GXRDB_BOUNDS_FILE` is only for development overrides. Normal monthly `kui.sh`
@@ -191,6 +193,14 @@ The same transaction maintains `fact_users` (newest observation per account),
 bundle that requested the component, including an empty set) and
 `fact_user_activity` (newest bundle per activity range, summed per user, day and
 `imported` flag; overlapping ranges abort the rebuild).
+
+Dataset links replace a job's links like state history. `fact_dataset_features`
+and `fact_dataset_numeric_features` keep the newest observation per dataset
+instance and requested version. `fact_job_io` has one row per job and direction
+for jobs with dataset links: links, missing references, distinct datasets and
+their total, known and maximum logical size (`dataset.total_size`). The count
+and totals are null when a reference is missing or a size is unknown; a job
+with no links has zero.
 
 ## Central operation and access
 

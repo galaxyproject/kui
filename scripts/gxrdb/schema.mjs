@@ -69,10 +69,18 @@ export function definitions(contract) {
     field('job_count', 'INTEGER', true), field('eligible_terminal_jobs', 'INTEGER', true), field('allocation_jobs', 'INTEGER', true),
     field('pending_jobs', 'INTEGER', true), field('allocated_core_hours', 'BIGNUMERIC'), field('revision_id', 'STRING', true),
   ] }, timePartitioning: { type: 'MONTH', field: 'created_month' }, clustering: { fields: ['server_id', 'source_epoch'] }, requirePartitionFilter: true };
-  for (const name of ['users', 'job_states', 'failure_evidence']) {
+  const factKeys = { users: 'user_id', job_states: 'job_id', failure_evidence: 'job_id', job_datasets: 'job_id',
+    dataset_features: 'dataset_instance_id', dataset_numeric_features: 'dataset_instance_id' };
+  for (const [name, key] of Object.entries(factKeys)) {
     out.tables[`central.fact_${name}`] = { schema: { fields: [...out.tables[`central.retained_${name}`].schema.fields, field('revision_id', 'STRING', true)] },
-      clustering: { fields: ['server_id', 'source_epoch', name === 'users' ? 'user_id' : 'job_id'] } };
+      clustering: { fields: ['server_id', 'source_epoch', key] } };
   }
+  out.tables['central.fact_job_io'] = { schema: { fields: [
+    field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('job_id', 'INTEGER', true), field('direction', 'STRING', true),
+    field('links', 'INTEGER', true), field('missing_references', 'INTEGER', true), field('dataset_count', 'INTEGER'),
+    field('resolved_datasets', 'INTEGER', true), field('unknown_sizes', 'INTEGER', true), field('total_bytes', 'INTEGER'),
+    field('known_bytes', 'INTEGER', true), field('max_bytes', 'INTEGER'), field('revision_id', 'STRING', true),
+  ] }, clustering: { fields: ['server_id', 'source_epoch', 'job_id'] } };
   out.tables['central.fact_user_activity'] = { schema: { fields: [
     field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('user_id', 'INTEGER', true),
     field('activity_date', 'DATE'), field('imported', 'BOOLEAN'), field('job_count', 'INTEGER', true), field('revision_id', 'STRING', true),

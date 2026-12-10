@@ -38,7 +38,7 @@ selections exist:
 
 | Selection | Components | Range |
 | --- | --- | --- |
-| `jobs` | `jobs` and `numeric_metrics` (both required), optionally `job_states` and `failure_evidence` | Job IDs, at most 50,000; or an ID list |
+| `jobs` | `jobs` and `numeric_metrics` (both required), optionally `job_states`, `failure_evidence`, `job_datasets`, `dataset_features` (needs `job_datasets`) and `dataset_numeric_features` (needs `dataset_features`) | Job IDs, at most 50,000; or an ID list |
 | `users` | `users` | User IDs, at most 50,000 |
 | `job_activity` | `user_activity` | Job IDs, at most 1,000,000, read in 50,000-ID statements |
 
@@ -49,6 +49,20 @@ them. `user_activity` sums non-anonymous jobs per user, UTC creation day and
 `imported` flag, and is the source for engaged-user history before the job
 floor. Failure evidence is decoded inside PostgreSQL and needs PostgreSQL 16 or
 later; older servers report the component unsupported.
+
+`job_datasets` lists every input and output link of ordinary and library
+datasets, including links whose dataset no longer exists
+(`missing_reference`). For collection inputs Galaxy also records each element
+as an ordinary input link, sometimes more than once; output collections shared
+by mapped jobs are not counted, only each job's own outputs. `dataset_features`
+has one row per linked dataset instance and requested version: an input's
+recorded version is matched to the current row (`matched_current`) or a
+retained history row (`matched_history`), otherwise the current row is used
+(`current_fallback`); outputs and library datasets use the current row
+(`not_recorded`). Only `dbkey` and the approved numeric metadata leave
+PostgreSQL; legacy pickled metadata is reported, not decoded. A stored zero
+count is `ambiguous_default`, because Galaxy also leaves uncomputed counts at
+zero. Both feature components need PostgreSQL 16 or later.
 
 The collector reserves identity/generation, reads the CSV, adds the envelope
 and writes gzipped JSON Lines. Empty fields become JSON null; the source's

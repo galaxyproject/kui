@@ -203,3 +203,25 @@ class FamilyPackaging(unittest.TestCase):
             request['components'] = ['users', 'jobs']
             with self.assertRaisesRegex(ValueError, 'source_components_mismatch'):
                 g.package_source(root/'source', root/'bundle', request, SCHEMAS)
+
+
+class DatasetPackaging(unittest.TestCase):
+    def test_dataset_features_follow_eligible_links(self):
+        job = lambda i, created: [i, created, created, 'ok', 'tool', '1', '26.2', 'local', 'h', 'r', '5', '0', '', 'f']
+        link = lambda assoc, job_id, instance, version: ['job_to_input_dataset', assoc, job_id, 'input', 'input1', 'hda', instance, '90', version, 'resolved']
+        feature = lambda instance, version: ['hda', instance, '90', version, '3', 'matched_current', 'txt', '["hg38"]', 'available', '6', '6', 'ok', 'f', 'f', 'json_utf8', 'available', '', 'matched_recorded_version']
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            request = family_fixture(root/'source', {'entity': 'jobs', 'mode': 'id_range', 'lowExclusive': '0', 'highInclusive': '2'}, {
+                'jobs': [job('1', '2025-12-31T23:00:00.000000Z'), job('2', '2026-01-01T01:00:00.000000Z')],
+                'numeric_metrics': [],
+                'job_datasets': [link('10', '1', '11', '3'), link('11', '2', '12', '3'),
+                                 ['job_to_input_dataset', '12', '2', 'input', 'gone', 'hda', '', '', '', 'missing_reference']],
+                'dataset_features': [feature('11', '3'), feature('12', '3')],
+                'dataset_numeric_features': [['hda', '11', '3', '3', 'matched_current', 'data_lines', '1', 'count', 'available'],
+                                             ['hda', '12', '3', '3', 'matched_current', 'data_lines', '0', 'count', 'ambiguous_default']]},
+                floor='2026-01-01T00:00:00+00:00')
+            g.package_source(root/'source', root/'bundle', request, SCHEMAS)
+            self.assertEqual([r['association_id'] for r in bundle_rows(root/'bundle', 'job_datasets')], ['11', '12'])
+            self.assertEqual([r['dataset_instance_id'] for r in bundle_rows(root/'bundle', 'dataset_features')], ['12'])
+            self.assertEqual([(r['dataset_instance_id'], r['value_status']) for r in bundle_rows(root/'bundle', 'dataset_numeric_features')], [('12', 'ambiguous_default')])

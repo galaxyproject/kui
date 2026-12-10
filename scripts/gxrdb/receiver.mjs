@@ -1,4 +1,4 @@
-import { definitions, BundleError, check, sha256, settledSQL, validateBundle, verifyLoadJobs } from './bundle.mjs';
+import { contract, definitions, BundleError, check, sha256, settledSQL, validateBundle, verifyLoadJobs } from './bundle.mjs';
 import { tableName } from './lib.mjs';
 
 export function selectionSQL(selection, column = 'job_id') {
@@ -27,8 +27,15 @@ export function acceptanceSQL(bundle, c) {
   const names = m.components.map(x => x.name);
   if (m.selection.entity === 'jobs') {
     sql += `ASSERT NOT EXISTS (SELECT 1 FROM stage_jobs WHERE NOT ${selectionSQL(m.selection)}) AS 'gxrdb_validate_selection';\n`;
-    for (const child of names.filter(x => x !== 'jobs')) {
+    for (const child of names.filter(x => x !== 'jobs' && contract.components[x].fields.some(f => f.name === 'job_id'))) {
       sql += `ASSERT NOT EXISTS (SELECT 1 FROM stage_${child} c LEFT JOIN stage_jobs j USING(job_id) WHERE j.job_id IS NULL) AS 'gxrdb_validate_job_membership';\n`;
+    }
+    const sameInstance = (a, b, version) => `${a}.dataset_instance_type=${b}.dataset_instance_type AND ${a}.dataset_instance_id=${b}.dataset_instance_id AND ${a}.requested_version IS NOT DISTINCT FROM ${b}.${version}`;
+    if (names.includes('dataset_features')) {
+      sql += `ASSERT NOT EXISTS (SELECT 1 FROM stage_dataset_features f WHERE NOT EXISTS (SELECT 1 FROM stage_job_datasets l WHERE ${sameInstance('f', 'l', 'dataset_version')})) AS 'gxrdb_validate_dataset_membership';\n`;
+    }
+    if (names.includes('dataset_numeric_features')) {
+      sql += `ASSERT NOT EXISTS (SELECT 1 FROM stage_dataset_numeric_features n WHERE NOT EXISTS (SELECT 1 FROM stage_dataset_features f WHERE ${sameInstance('n', 'f', 'requested_version')})) AS 'gxrdb_validate_dataset_membership';\n`;
     }
   }
   if (m.selection.entity === 'users') {

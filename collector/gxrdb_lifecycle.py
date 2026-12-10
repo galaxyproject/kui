@@ -15,7 +15,7 @@ DEFAULT_BUDGETS = {
     'activity': {'bundles': 4, 'seconds': 3000, 'queryBytes': 2147483648},
 }
 WATERMARKS = {'discovery': 'watermark', 'backfill': 'backfillWatermark', 'users': 'usersWatermark', 'activity': 'activityWatermark'}
-JOB_COMPONENTS = ('jobs', 'numeric_metrics', 'job_states', 'failure_evidence')
+JOB_COMPONENTS = ('jobs', 'numeric_metrics', 'job_states', 'failure_evidence', 'job_datasets', 'dataset_features', 'dataset_numeric_features')
 REQUIRED_JOB_COMPONENTS = ('jobs', 'numeric_metrics')
 LIMITS = {'activityRangeWidth': (500000, 1000000), 'activityMaxRows': (2000000, 5000000), 'activityMaxRuntimeSeconds': (1800, 3600)}
 
@@ -39,6 +39,10 @@ def monthly_configuration(c):
             raise ValueError('invalid_monthly_policy')
     components = policy.setdefault('jobComponents', ['jobs', 'numeric_metrics'])
     if not set(REQUIRED_JOB_COMPONENTS) <= set(components) <= set(JOB_COMPONENTS):
+        raise ValueError('invalid_monthly_policy')
+    # gxadmin returns components in its own fixed order; requests must match it.
+    policy['jobComponents'] = [name for name in JOB_COMPONENTS if name in components]
+    if 'dataset_features' in components and 'job_datasets' not in components or 'dataset_numeric_features' in components and 'dataset_features' not in components:
         raise ValueError('invalid_monthly_policy')
     policy.setdefault('activityFloor', '2016-01-01T00:00:00Z')
     for key, (default, maximum) in LIMITS.items():

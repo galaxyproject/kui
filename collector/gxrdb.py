@@ -19,7 +19,7 @@ import tempfile
 import time
 import uuid
 
-from gxrdb_lifecycle import Monthly, apply_observation, monthly_configuration
+from gxrdb_lifecycle import JOB_COMPONENTS, Monthly, apply_observation, monthly_configuration
 
 MAX_INT64 = 9223372036854775807
 
@@ -81,6 +81,11 @@ def configuration(path):
 
 
 DEFAULT_COMPONENTS = ['jobs', 'numeric_metrics']
+INSTANCE_COMPONENTS = ('dataset_features', 'dataset_numeric_features')
+
+
+def instance_key(values, version):
+    return (values['dataset_instance_type'], values['dataset_instance_id'], values[version])
 
 
 def contract():
@@ -197,6 +202,7 @@ def package_source(source, output, request, schemas):
         components = []
         output_bytes = 0
         eligible_ids = set()
+        eligible_instances = set()
         floor = request.get("collection", {}).get("floor")
         floor = datetime.fromisoformat(floor) if floor else None
         csv.field_size_limit(request['maxOutputBytes'])
@@ -232,8 +238,13 @@ def package_source(source, output, request, schemas):
                                 if floor and (not values['create_time'] or datetime.fromisoformat(values['create_time']) < floor):
                                     continue
                                 eligible_ids.add(values['job_id'])
+                            elif job_selection and name in INSTANCE_COMPONENTS:
+                                if instance_key(values, 'requested_version') not in eligible_instances:
+                                    continue
                             elif job_selection and values['job_id'] not in eligible_ids:
                                 continue
+                            if name == 'job_datasets' and values['dataset_instance_id'] is not None:
+                                eligible_instances.add(instance_key(values, 'dataset_version'))
                             for field in schemas[name]:
                                 if field['type'] == 'BOOLEAN' and values[field['name']] is not None:
                                     values[field['name']] = values[field['name']] == 't'
@@ -513,7 +524,7 @@ class Collector:
         identity = str(uuid.uuid4())
         request = {k: self.c[k] for k in ['serverId','sourceEpoch','timestampInterpretation','maxRows','maxOutputBytes']}
         request.update(bundleId=identity, observationGeneration=str(generation), selection=selection, maxRuntimeSeconds=min(self.c['maxRuntimeSeconds'],600),
-            components=components or DEFAULT_COMPONENTS)
+            components=[name for name in JOB_COMPONENTS + ('users', 'user_activity') if name in (components or DEFAULT_COMPONENTS)])
         request.update(limits or {})
         if collection:
             request['collection'] = collection

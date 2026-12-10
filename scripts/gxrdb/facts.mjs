@@ -9,7 +9,7 @@ const entity = (alias, name) => `JSON_VALUE(${alias}.manifest_json,'$.selection.
 function familySQL(t) {
   const columns = name => definitions.tables[`central.retained_${name}`].schema.fields.map(f => f.name);
   let sql = '';
-  for (const name of ['job_states', 'failure_evidence']) {
+  for (const name of ['job_states', 'failure_evidence', 'job_datasets']) {
     const fields = columns(name);
     sql += `
     CREATE TEMP TABLE ${name}_jobs AS SELECT DISTINCT j.job_id FROM ${t('retained_jobs')} j JOIN todo x ON x.bundle_id=j.bundle_id
@@ -23,6 +23,42 @@ function familySQL(t) {
       SELECT ${fields.map(f => `r.${f}`).join(',')},@revision FROM ${t(`retained_${name}`)} r
       JOIN ${name}_latest l ON r.bundle_id=l.bundle_id AND r.job_id=l.job_id WHERE ${scope('r')};`;
   }
+  const same = (a, b, version = 'requested_version') => `${a}.dataset_instance_type=${b}.dataset_instance_type AND ${a}.dataset_instance_id=${b}.dataset_instance_id AND ${a}.requested_version IS NOT DISTINCT FROM ${b}.${version}`;
+  sql += `
+    CREATE TEMP TABLE feature_keys AS SELECT DISTINCT r.dataset_instance_type,r.dataset_instance_id,r.requested_version
+      FROM ${t('retained_dataset_features')} r JOIN todo x ON x.bundle_id=r.bundle_id WHERE ${scope('r')};
+    CREATE TEMP TABLE feature_latest AS SELECT r.dataset_instance_type,r.dataset_instance_id,r.requested_version,r.bundle_id
+      FROM ${t('retained_dataset_features')} r JOIN feature_keys k ON ${same('r', 'k')} WHERE ${scope('r')}
+      QUALIFY ROW_NUMBER() OVER(PARTITION BY r.dataset_instance_type,r.dataset_instance_id,r.requested_version ORDER BY r.observation_generation DESC)=1;`;
+  for (const name of ['dataset_features', 'dataset_numeric_features']) {
+    const fields = columns(name);
+    sql += `
+    DELETE FROM ${t(`fact_${name}`)} f WHERE ${scope('f')} AND EXISTS(SELECT 1 FROM feature_keys k WHERE ${same('f', 'k')});
+    INSERT INTO ${t(`fact_${name}`)} (${fields.join(',')},revision_id)
+      SELECT ${fields.map(f => `r.${f}`).join(',')},@revision FROM ${t(`retained_${name}`)} r
+      JOIN feature_latest l ON r.bundle_id=l.bundle_id AND ${same('r', 'l')} WHERE ${scope('r')};`;
+  }
+  sql += `
+    DELETE FROM ${t('fact_job_io')} WHERE ${scope()} AND job_id IN (SELECT job_id FROM job_datasets_jobs);
+    INSERT INTO ${t('fact_job_io')}
+    WITH links AS (
+      SELECT l.job_id,l.direction,l.dataset_id,l.resolution_status,f.total_size FROM ${t('fact_job_datasets')} l
+      LEFT JOIN ${t('fact_dataset_features')} f ON ${scope('f')} AND f.dataset_instance_type=l.dataset_instance_type
+        AND f.dataset_instance_id=l.dataset_instance_id AND f.requested_version IS NOT DISTINCT FROM l.dataset_version
+      WHERE ${scope('l')} AND l.job_id IN (SELECT job_id FROM job_datasets_jobs)
+    ), datasets AS (
+      SELECT job_id,direction,dataset_id,MAX(total_size) AS total_size FROM links WHERE resolution_status='resolved' GROUP BY job_id,direction,dataset_id
+    ), sizes AS (
+      SELECT job_id,direction,COUNT(*) AS datasets,COUNTIF(total_size IS NULL) AS unknown_sizes,SUM(total_size) AS known_bytes,MAX(total_size) AS max_bytes
+      FROM datasets GROUP BY job_id,direction
+    ), link_counts AS (
+      SELECT job_id,direction,COUNT(*) AS links,COUNTIF(resolution_status!='resolved') AS missing FROM links GROUP BY job_id,direction
+    ), base AS (SELECT job_id,direction FROM job_datasets_jobs CROSS JOIN UNNEST(['input','output']) AS direction)
+    SELECT @server,@epoch,b.job_id,b.direction,COALESCE(r.links,0),COALESCE(r.missing,0),
+      IF(COALESCE(r.missing,0)=0,COALESCE(s.datasets,0),NULL),COALESCE(s.datasets,0),COALESCE(s.unknown_sizes,0),
+      IF(COALESCE(r.missing,0)=0 AND COALESCE(s.unknown_sizes,0)=0,COALESCE(s.known_bytes,0),NULL),COALESCE(s.known_bytes,0),
+      IF(COALESCE(r.missing,0)=0 AND COALESCE(s.unknown_sizes,0)=0,s.max_bytes,NULL),@revision
+    FROM base b LEFT JOIN link_counts r USING(job_id,direction) LEFT JOIN sizes s USING(job_id,direction);`;
   const users = columns('users');
   sql += `
     IF EXISTS(SELECT 1 FROM todo x WHERE ${entity('x', 'users')}) THEN
