@@ -3,7 +3,7 @@
   "projectId": "anvil-cost-modeling",
   "location": "US",
   "serverId": "usegalaxy-org",
-  "sourceEpoch": "development-1",
+  "sourceEpoch": "org-1",
   "intakeDataset": "gxrdb_dev_org_intake",
   "centralDataset": "gxrdb_dev",
   "stateDirectory": "/var/lib/kui/gxrdb",

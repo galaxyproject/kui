@@ -14,6 +14,6 @@
   "githubRepositoryId": "811906330",
   "githubOwnerId": "7937847",
   "workflowFile": "gxrdb-process.yml",
-  "sourceEpoch": "development-1",
+  "sourceEpoch": "org-1",
   "maximumBundlesPerRun": 128
 }
