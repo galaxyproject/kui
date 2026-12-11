@@ -6,6 +6,8 @@ import {
   deltaSeries,
   engagedShare,
   hasData,
+  newestWithYearChange,
+  outcomeShares,
   jobShare,
   latest,
   latestInSeries,
@@ -97,6 +99,33 @@ describe('averageRatio', () => {
     // avg errored = 100, avg month_jobs = 1500 → 6.67%, whereas the mean of the
     // monthly rates (10% and 5%) would be 7.5%.
     expect(averageRatio(fixture, 'errored', 'month_jobs')).toBeCloseTo(6.667, 3);
+  });
+});
+
+describe('outcomeShares', () => {
+  it('splits months with gxrdb outcomes and falls back to legacy errored shares', () => {
+    const outcomes = { finished_jobs: 200, tool_error_jobs: 10, run_failed_jobs: 4, never_ran_jobs: 6, new_user_finished_jobs: 50, new_user_failed_jobs: 5 };
+    const records: MonthRecord[] = [
+      { ...month('2026-01', null, { month_jobs: 300, errored: 30, by_new_users: 40, errored_by_new_users: 8 }), outcomes },
+      month('2025-12', null, { month_jobs: 100, errored: 7, by_new_users: 20, errored_by_new_users: 3 }),
+    ];
+    const shares = outcomeShares(records);
+    expect([shares.toolError[0], shares.runFailed[0], shares.neverRan[0], shares.unclassified[0]]).toEqual([5, 2, 3, null]);
+    expect(shares.newUsers).toEqual([10, 15]);
+    expect(shares.toolError[1]).toBeNull();
+    expect(shares.unclassified[1]).toBeCloseTo(7);
+    const withoutNewUsers = outcomeShares([
+      { ...records[0], outcomes: { ...outcomes, new_user_finished_jobs: null, new_user_failed_jobs: null } },
+    ]);
+    expect(withoutNewUsers.newUsers).toEqual([20]);
+  });
+});
+
+describe('newestWithYearChange', () => {
+  it('compares the newest month in range with the same month a year earlier', () => {
+    const all = [month('2025-03', { engaged: 100 }), month('2026-02', { engaged: 90 }), month('2026-03', { engaged: null })];
+    expect(newestWithYearChange(all, all.slice(1), 'engaged')).toEqual({ month: '2026-02', value: 90, change: null, priorMonth: '2025-02' });
+    expect(newestWithYearChange(all, [month('2026-03', { engaged: 120 })], 'engaged')?.change).toBe(20);
   });
 });
 

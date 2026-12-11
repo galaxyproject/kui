@@ -91,6 +91,14 @@ export function definitions(contract) {
     field('engaged', 'INTEGER', true), field('engaged_new', 'INTEGER', true), field('status', 'STRING', true),
     field('revision_id', 'STRING', true),
   ] }, clustering: { fields: ['server_id', 'source_epoch'] } };
+  // Finished jobs per creation month (neither copied nor imported, settled,
+  // not deleted by the user) and how the failed ones failed.
+  out.tables['central.monthly_outcomes'] = { schema: { fields: [
+    field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('created_month', 'DATE', true),
+    field('finished_jobs', 'INTEGER', true), field('tool_error_jobs', 'INTEGER', true), field('run_failed_jobs', 'INTEGER', true),
+    field('never_ran_jobs', 'INTEGER', true), field('new_user_finished_jobs', 'INTEGER'), field('new_user_failed_jobs', 'INTEGER'),
+    field('status', 'STRING', true), field('revision_id', 'STRING', true),
+  ] }, clustering: { fields: ['server_id', 'source_epoch'] } };
   const factKeys = { users: 'user_id', job_states: 'job_id', failure_evidence: 'job_id', job_datasets: 'job_id',
     dataset_features: 'dataset_instance_id', dataset_numeric_features: 'dataset_instance_id' };
   for (const [name, key] of Object.entries(factKeys)) {

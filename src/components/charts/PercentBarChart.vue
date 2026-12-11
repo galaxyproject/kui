@@ -43,7 +43,7 @@ const option = computed(() => ({
     label: {
       show: true,
       formatter: ({ value }: { value: number | null }) =>
-        value !== null && value >= 6 ? `${value.toFixed(1)}%` : '',
+        value !== null && value >= 6 ? percent(value) : '',
       color: GALAXY_DARK,
       fontSize: 11,
     },

@@ -39,7 +39,9 @@ describe('shiftMonth', () => {
 describe('signedPercent', () => {
   it('carries the direction', () => {
     expect(signedPercent(1.04)).toBe('+1.0%');
-    expect(signedPercent(-15.25)).toBe('−15.3%');
+    expect(signedPercent(-15.25)).toBe('−15%');
+    expect(signedPercent(9.96)).toBe('+10%');
+    expect(signedPercent(2179.8)).toBe('+2,180%');
     expect(signedPercent(0)).toBe('0.0%');
   });
 

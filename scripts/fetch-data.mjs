@@ -121,6 +121,27 @@ async function fetchEngagement(bq, gxrdb) {
   );
 }
 
+const OUTCOME_COLUMNS = ['finished_jobs', 'tool_error_jobs', 'run_failed_jobs', 'never_ran_jobs',
+  'new_user_finished_jobs', 'new_user_failed_jobs'];
+
+async function fetchOutcomes(bq, gxrdb) {
+  const [rows] = await bq.query({
+    query: `
+      SELECT created_month AS month, ${OUTCOME_COLUMNS.join(', ')}
+      FROM \`${gxrdb.projectId}.${gxrdb.centralDataset}.monthly_outcomes\`
+      WHERE server_id = @server AND source_epoch = @epoch AND status = 'complete'
+      ORDER BY month`,
+    location: gxrdb.location,
+    params: { server: gxrdb.serverId, epoch: gxrdb.sourceEpoch },
+  });
+  return new Map(
+    rows.map((row) => [
+      monthKey(row.month),
+      Object.fromEntries(OUTCOME_COLUMNS.map((column) => [column, toNumber(row[column])])),
+    ]),
+  );
+}
+
 async function fetchStorage(bq, gxrdb) {
   const table = (name) => `\`${gxrdb.projectId}.${gxrdb.centralDataset}.${name}\``;
   const [rows] = await bq.query({
@@ -291,6 +312,8 @@ async function main() {
         console.log(`  ${server.id}: gxrdb compute → ${families.compute.size} months`);
         families.engagement = await fetchEngagement(bq, gxrdb);
         console.log(`  ${server.id}: gxrdb engagement → ${families.engagement.size} complete months`);
+        families.outcomes = await fetchOutcomes(bq, gxrdb);
+        console.log(`  ${server.id}: gxrdb job outcomes → ${families.outcomes.size} complete months`);
         tools = await fetchTools(bq, gxrdb);
         console.log(`  ${server.id}: gxrdb tools → ${tools.entries.length} candidates`);
         storage = await fetchStorage(bq, gxrdb);

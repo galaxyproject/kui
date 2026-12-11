@@ -42,16 +42,24 @@ export function integer(value: number | null | undefined): string {
   return Math.round(value).toLocaleString('en-US');
 }
 
-export function percent(value: number | null | undefined, digits = 1): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  return `${value.toFixed(digits)}%`;
+/** One decimal below 10, whole numbers from 10, thousands separated:
+ *  4.2, 16, 2,180. */
+function percentMagnitude(value: number): string {
+  const magnitude = Math.abs(value);
+  if (Number(magnitude.toFixed(1)) < 10) return magnitude.toFixed(1);
+  return Math.round(magnitude).toLocaleString('en-US');
 }
 
-/** Change figures carry their direction: '+4.2%', '−1.0%'. */
-export function signedPercent(value: number | null | undefined, digits = 1): string {
+export function percent(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  return `${value < 0 ? '−' : ''}${percentMagnitude(value)}%`;
+}
+
+/** Change figures carry their direction: '+4.2%', '−16%'. */
+export function signedPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   const sign = value > 0 ? '+' : value < 0 ? '−' : '';
-  return `${sign}${Math.abs(value).toFixed(digits)}%`;
+  return `${sign}${percentMagnitude(value)}%`;
 }
 
 /** Month arithmetic on the 'YYYY-MM' keys used throughout: shiftMonth('2026-06', -12) → '2025-06'. */

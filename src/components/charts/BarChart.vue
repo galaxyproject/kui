@@ -13,6 +13,7 @@ const props = withDefaults(
     trend?: Series | null;
     comparison?: TooltipComparison | null;
     ghost?: Series | null;
+    ghostStyle?: 'cap' | 'inset';
     height?: string;
   }>(),
   {
@@ -21,6 +22,7 @@ const props = withDefaults(
     trend: null,
     comparison: null,
     ghost: null,
+    ghostStyle: 'cap',
     height: 'h-72',
   },
 );
@@ -34,6 +36,7 @@ const props = withDefaults(
     :trend="props.trend"
     :comparison="props.comparison"
     :ghost="props.ghost"
+    :ghost-style="props.ghostStyle"
     :height="props.height"
   />
 </template>

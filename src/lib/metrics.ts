@@ -22,9 +22,15 @@ export type MetricKey =
   | 'tool_installs'
   | 'allocated_core_hours'
   | 'engaged_new'
-  | 'engaged_returning';
+  | 'engaged_returning'
+  | 'finished_jobs'
+  | 'tool_error_jobs'
+  | 'run_failed_jobs'
+  | 'never_ran_jobs'
+  | 'new_user_finished_jobs'
+  | 'new_user_failed_jobs';
 
-const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'engagement'> = {
+const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'engagement' | 'outcomes'> = {
   total_registered: 'users',
   new_registrations: 'users',
   engaged: 'users',
@@ -44,6 +50,12 @@ const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'enga
   allocated_core_hours: 'compute',
   engaged_new: 'engagement',
   engaged_returning: 'engagement',
+  finished_jobs: 'outcomes',
+  tool_error_jobs: 'outcomes',
+  run_failed_jobs: 'outcomes',
+  never_ran_jobs: 'outcomes',
+  new_user_finished_jobs: 'outcomes',
+  new_user_failed_jobs: 'outcomes',
 };
 
 export function valueAt(record: MonthRecord, key: MetricKey): number | null {
@@ -167,6 +179,55 @@ export function jobShare(months: MonthRecord[]): JobShare[] {
       newUsers: (byNew / total) * 100,
     };
   });
+}
+
+export interface OutcomeShares {
+  toolError: Series;
+  runFailed: Series;
+  neverRan: Series;
+  /** Errored share for months without a gxrdb breakdown (legacy counts). */
+  unclassified: Series;
+  newUsers: Series;
+}
+
+/** Failed jobs as shares of each month's jobs. Months with gxrdb outcomes are
+ *  split three ways over finished jobs; other months fall back to the legacy
+ *  errored count over all jobs, unsplit. New users' rate follows the same
+ *  choice per month. */
+export function outcomeShares(months: MonthRecord[]): OutcomeShares {
+  const split = (record: MonthRecord) => valueAt(record, 'finished_jobs') !== null;
+  const share = (record: MonthRecord, key: MetricKey) =>
+    split(record) ? ratio(valueAt(record, key), valueAt(record, 'finished_jobs')) : null;
+  return {
+    toolError: months.map((record) => share(record, 'tool_error_jobs')),
+    runFailed: months.map((record) => share(record, 'run_failed_jobs')),
+    neverRan: months.map((record) => share(record, 'never_ran_jobs')),
+    unclassified: months.map((record) =>
+      split(record) ? null : ratio(valueAt(record, 'errored'), valueAt(record, 'month_jobs')),
+    ),
+    // New-user counts arrive once every account is collected, which can be
+    // after a month's outcomes are complete.
+    newUsers: months.map((record) =>
+      valueAt(record, 'new_user_finished_jobs') !== null
+        ? ratio(valueAt(record, 'new_user_failed_jobs'), valueAt(record, 'new_user_finished_jobs'))
+        : ratio(valueAt(record, 'errored_by_new_users'), valueAt(record, 'by_new_users')),
+    ),
+  };
+}
+
+/** The newest value in range and its change from the same month a year
+ *  earlier, which usually sits outside the range. */
+export function newestWithYearChange(
+  allMonths: MonthRecord[],
+  rangeMonths: MonthRecord[],
+  key: MetricKey,
+): { month: string; value: number; change: number | null; priorMonth: string } | null {
+  const newest = latestInSeries(monthKeys(rangeMonths), series(rangeMonths, key));
+  if (!newest) return null;
+  const [year, month] = newest.month.split('-');
+  const priorMonth = `${Number(year) - 1}-${month}`;
+  const prior = allMonths.find((record) => record.month === priorMonth);
+  return { ...newest, priorMonth, change: percentChange(newest.value, prior ? valueAt(prior, key) : null) };
 }
 
 /** Share of each month's engaged accounts that registered that month. */

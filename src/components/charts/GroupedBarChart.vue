@@ -33,9 +33,12 @@ const props = withDefaults(
     barAverages?: (number | null)[] | null;
     /** Prior-period values shown beneath each tooltip row. */
     comparison?: TooltipComparison | null;
-    /** Same-month-last-year values for the first bar series, drawn as a faded
-     *  bar behind it. Ignored when the prior year holds no data. */
+    /** Same-month-last-year values, drawn as a faded bar behind a single bar
+     *  series ('cap'), or as a narrower outlined box over each month's bars
+     *  ('inset'), which also shows a prior year that ran lower and works with
+     *  stacked bars. Ignored when the prior year holds no data. */
     ghost?: Series | null;
+    ghostStyle?: 'cap' | 'inset';
     stack?: boolean;
     percentAxis?: boolean;
     height?: string;
@@ -47,6 +50,7 @@ const props = withDefaults(
     barAverages: null,
     comparison: null,
     ghost: null,
+    ghostStyle: 'cap',
     stack: false,
     percentAxis: false,
     height: 'h-72',
@@ -56,13 +60,15 @@ const props = withDefaults(
 const BAR_MAX_WIDTH = 28;
 const BACKDROP_MAX_WIDTH = 38;
 const BACKDROP_OUTLINE = '#c9d0d9';
+const INSET_MAX_WIDTH = 12;
+const INSET_OUTLINE = '#8a93a6';
 
 // Overlapping bars share one slot via barGap, which would collapse a genuinely
 // grouped chart, so the ghost only applies to single-series charts. An all-null
 // prior year (a server younger than a year) drops it rather than drawing a
 // legend entry for nothing.
 const ghostValues = computed(() => {
-  if (!props.ghost || props.bars.length !== 1) return null;
+  if (!props.ghost || (props.ghostStyle === 'cap' && props.bars.length !== 1)) return null;
   return props.ghost.some((value) => value !== null) ? props.ghost : null;
 });
 
@@ -97,7 +103,29 @@ const option = computed(() => {
   // surfaces as a pale cap on the months it beat. A wider bar would read as a
   // halo at short ranges and disappear at long ones, since both would clamp to
   // the category band.
-  const ghostSeries = ghostValues.value
+  // Hidden copies of the month axis let the backdrop and the inset box be
+  // centred on each month at their own widths.
+  const backdropAxis = props.backdrop ? 1 : null;
+  const insetAxis = ghostValues.value && props.ghostStyle === 'inset' ? (props.backdrop ? 2 : 1) : null;
+  const ghostSeries = ghostValues.value && insetAxis !== null
+    ? [
+        {
+          type: 'bar',
+          name: PRIOR_YEAR_SERIES,
+          data: ghostValues.value,
+          xAxisIndex: insetAxis,
+          barWidth: '24%',
+          barMaxWidth: INSET_MAX_WIDTH,
+          z: 4,
+          silent: true,
+          itemStyle: {
+            color: 'rgba(255, 255, 255, 0.3)',
+            borderColor: INSET_OUTLINE,
+            borderWidth: 1,
+          },
+        },
+      ]
+    : ghostValues.value
     ? [
         {
           type: 'bar',
@@ -143,7 +171,7 @@ const option = computed(() => {
           type: 'bar',
           name: props.backdrop.name,
           data: props.backdrop.values,
-          xAxisIndex: 1,
+          xAxisIndex: backdropAxis,
           barWidth: '68%',
           barMaxWidth: BACKDROP_MAX_WIDTH,
           z: 1,
@@ -175,9 +203,17 @@ const option = computed(() => {
 
   return {
     ...base,
-    xAxis: props.backdrop
-      ? [base.xAxis, { ...base.xAxis, show: false, axisPointer: { type: 'none' } }]
-      : base.xAxis,
+    xAxis:
+      backdropAxis === null && insetAxis === null
+        ? base.xAxis
+        : [
+            base.xAxis,
+            ...Array.from({ length: Math.max(backdropAxis ?? 0, insetAxis ?? 0) }, () => ({
+              ...base.xAxis,
+              show: false,
+              axisPointer: { type: 'none' },
+            })),
+          ],
     yAxis: props.percentAxis
       ? { ...base.yAxis, axisLabel: { ...base.yAxis.axisLabel, formatter: (v: number) => `${v}%` } }
       : base.yAxis,
@@ -185,6 +221,8 @@ const option = computed(() => {
     // series (e.g. engaged users and new registrations), so they do not.
     tooltip: axisTooltip(props.percentAxis ? percent : integer, {
       showTotal: props.stack,
+      // Lines drawn over stacked bars (trend, new users' rate) are not parts.
+      totalSeries: props.bars.map((bar) => bar.name),
       comparison: props.comparison,
       // The comparison line under each row already states last year's value.
       omitSeries: [PRIOR_YEAR_SERIES],

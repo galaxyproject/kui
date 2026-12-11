@@ -47,6 +47,15 @@ describe('axisTooltip', () => {
     expect(text(html)).toContain('Total|125');
   });
 
+  it('leaves lines drawn over stacked bars out of the total', () => {
+    const html = axisTooltip(integer, { showTotal: true, totalSeries: ['US', 'EU'] }).formatter([
+      param('US', 100),
+      param('EU', 25),
+      param('12-month trend', 120),
+    ]);
+    expect(text(html)).toContain('Total|125');
+  });
+
   it('omits the total when only one series has data, since it would repeat it', () => {
     const html = axisTooltip(integer, { showTotal: true }).formatter([
       param('US', 100),
@@ -57,7 +66,7 @@ describe('axisTooltip', () => {
 
   it('formats percentage charts as percentages', () => {
     const html = axisTooltip(percent).formatter([param('US', 12.34)]);
-    expect(text(html)).toContain('12.3%');
+    expect(text(html)).toContain('12%');
   });
 
   it('survives an empty params array', () => {
@@ -76,7 +85,7 @@ describe('axisTooltip year-over-year comparison', () => {
 
   it('marks a decline without implying it is bad', () => {
     const html = axisTooltip(integer, { comparison }).formatter([param('US', 4000)]);
-    expect(text(html)).toContain('−15.3%');
+    expect(text(html)).toContain('−15%');
     expect(html).toContain('▼');
     expect(html).not.toMatch(/color:\s*(red|green|#[0-9a-f]*(00ff00|ff0000))/i);
   });

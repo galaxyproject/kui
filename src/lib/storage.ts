@@ -21,8 +21,3 @@ export function storageSeries(observations: StorageObservation[], months: string
   const byMonth = new Map(observations.map((o) => [storageMonth(o), o.known_bytes]));
   return months.map((m) => byMonth.get(m) ?? null);
 }
-
-export function unknownSizeShare(observation: StorageObservation): number | null {
-  if (observation.included_dataset_count === 0) return null;
-  return (observation.unknown_size_count / observation.included_dataset_count) * 100;
-}

@@ -21,7 +21,15 @@ test('users and activity progress follow their own accepted ranges',()=>{
  const complete=collectionProgress(rows);
  assert.equal(complete.users.complete&&complete.activity.complete,true);
  assert.equal(complete.activity.floor,'2016-01-01T00:00:00Z');
+ assert.deepEqual(complete.components,['jobs','numeric_metrics']);
  rows.push({collection:{...context,queue:'discovery',cycle:'2026-12'},selection:{lowExclusive:'1',highInclusive:'2'}});
  assert.equal(collectionProgress(rows).users,null);
+});
+test('a finished re-export counts its components as collected',()=>{
+ const reexport={reexportStart:'10',reexportEnd:'20',reexportComponents:['jobs','numeric_metrics','job_states']};
+ const rows=[{collection:{...context,...reexport,queue:'reexport'},selection:{lowExclusive:'10',highInclusive:'15'}}];
+ assert.deepEqual(collectionProgress(rows).components,['jobs','numeric_metrics']);
+ rows.push({collection:{...context,...reexport,queue:'reexport'},selection:{lowExclusive:'15',highInclusive:'20'}});
+ assert.deepEqual(collectionProgress(rows).components,reexport.reexportComponents);
 });
 test('manual corrections do not invent automatic collection coverage',()=>assert.equal(collectionProgress([{selection:{}}]),null));

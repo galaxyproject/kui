@@ -235,6 +235,15 @@ activity bundle as `activityFloor`) to the month before the source cutoff, and
 users are complete for the current cycle's target. The dashboard reads complete
 months only; the table is rebuilt whenever a processing run applies bundles.
 
+`monthly_outcomes` counts, per creation month, finished jobs (neither copied
+nor imported, settled, not deleted by the user) and splits the errored ones:
+the tool reported an error (failure evidence), the job reached `running` but
+left no tool error, or it never ran. New-user counts (accounts registered in
+the job's month) are filled once every account is collected. A month is
+`complete` once job collection is caught up and state history and failure
+evidence cover the collected range, including after a re-export finishes.
+The dashboard falls back to the legacy errored share for other months.
+
 `monthly_storage` keeps the newest storage observation of each calendar month:
 known bytes, counted datasets, datasets with no recorded size, size fallbacks
 and scope exceptions. The figure is data held by Galaxy, not disk in use: it

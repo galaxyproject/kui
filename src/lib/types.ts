@@ -33,6 +33,18 @@ export interface EngagementMetrics {
   engaged_returning: number | null;
 }
 
+/** Finished jobs of the month (neither copied nor imported, not deleted by
+ *  the user) and how the failed ones failed. New-user figures need every
+ *  account collected and are null until then. */
+export interface OutcomeMetrics {
+  finished_jobs: number | null;
+  tool_error_jobs: number | null;
+  run_failed_jobs: number | null;
+  never_ran_jobs: number | null;
+  new_user_finished_jobs: number | null;
+  new_user_failed_jobs: number | null;
+}
+
 export interface ComputeMetrics {
   allocated_core_hours: number | null;
 }
@@ -48,6 +60,8 @@ export interface MonthRecord {
   compute?: ComputeMetrics | null;
   /** Absent from snapshots built without gxrdb data. */
   engagement?: EngagementMetrics | null;
+  /** Absent from snapshots built without gxrdb data. */
+  outcomes?: OutcomeMetrics | null;
 }
 
 /** Monthly jobs and allocated core-hours per tool, versions combined, for the

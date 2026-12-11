@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { storageForRange, storageSeries, unknownSizeShare } from './storage';
+import { storageForRange, storageSeries } from './storage';
 import type { StorageObservation } from './types';
 
 const observation = (observed_at: string, known_bytes: number | null): StorageObservation => ({
@@ -25,12 +25,5 @@ describe('storageForRange', () => {
 describe('storageSeries', () => {
   it('matches the headline and keeps gaps', () => {
     expect(storageSeries(observations, ['2026-08', '2026-09', '2026-10', '2026-11'])).toEqual([null, 10, 20, 30]);
-  });
-});
-
-describe('unknownSizeShare', () => {
-  it('reports the share of datasets without a recorded size', () => {
-    expect(unknownSizeShare(observations[0])).toBe(2);
-    expect(unknownSizeShare({ ...observations[0], included_dataset_count: 0, unknown_size_count: 0 })).toBeNull();
   });
 });

@@ -141,3 +141,12 @@ test('engagement combines activity and job facts at the activity end and needs b
   assert.match(sql,/fact_jobs`\s+WHERE [^)]*imported IS NOT TRUE\s+AND job_id>IFNULL\(@activity_end,-1\)/);
   assert.match(sql,/IF\(@engagement_collected AND a\.month>=DATE_TRUNC\(DATE\(TIMESTAMP\(@activity_floor\)\),MONTH\)\s+AND a\.month<DATE_TRUNC\(DATE\(TIMESTAMP\(@cutoff\)\),MONTH\),'complete','collecting'\)/);
 });
+
+test('job outcomes need state history and evidence collected, and new users need every account',()=>{
+  assert.doesNotMatch(rebuildSQL(c),/monthly_outcomes/);
+  const sql=rebuildSQL(c,{cutoff:'2026-12-01T00:00:00Z'});
+  assert.match(sql,/IF EXISTS\(SELECT 1 FROM todo x WHERE JSON_VALUE\(x\.manifest_json,'\$\.selection\.entity'\)='jobs' OR JSON_VALUE\(x\.manifest_json,'\$\.selection\.entity'\)='users'\) THEN\s+DELETE FROM `[^`]+\.monthly_outcomes`/);
+  assert.match(sql,/compute_eligibility='eligible' AND state_raw NOT IN \('deleted','deleting'\)/);
+  assert.match(sql,/COUNTIF\(failed AND tool_error\),COUNTIF\(failed AND ran AND NOT tool_error\),\s+COUNTIF\(failed AND NOT ran\),IF\(@users_complete,COUNTIF\(new_user\),NULL\)/);
+  assert.match(sql,/IF\(@outcomes_collected AND created_month<DATE_TRUNC/);
+});

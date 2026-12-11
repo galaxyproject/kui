@@ -115,6 +115,35 @@ function engagementSQL(t) {
     FROM accounts a LEFT JOIN ${t('fact_users')} u ON ${scope('u')} AND u.user_id=a.user_id
     GROUP BY a.month;`;
 }
+// A failed job "ran" if it reached the running state or its tool left failure
+// evidence; the evidence says the tool itself reported the error. New users
+// registered in the job's creation month, which needs every account collected.
+function outcomesSQL(t) {
+  return `
+    IF EXISTS(SELECT 1 FROM todo x WHERE ${entity('x', 'jobs')} OR ${entity('x', 'users')}) THEN
+      DELETE FROM ${t('monthly_outcomes')} WHERE ${scope()};
+      INSERT INTO ${t('monthly_outcomes')} (server_id,source_epoch,created_month,finished_jobs,tool_error_jobs,run_failed_jobs,
+          never_ran_jobs,new_user_finished_jobs,new_user_failed_jobs,status,revision_id)
+      WITH finished AS (
+        SELECT job_id,created_month,state_raw='error' AS failed,user_id FROM ${t('fact_jobs')}
+        WHERE ${scope()} AND created_month>=DATE_TRUNC(DATE(TIMESTAMP(@floor)),MONTH) AND is_present AND is_terminal
+          AND compute_eligibility='eligible' AND state_raw NOT IN ('deleted','deleting')
+      ), evidence AS (SELECT DISTINCT job_id FROM ${t('fact_failure_evidence')} WHERE ${scope()}),
+      ran AS (
+        SELECT job_id FROM ${t('fact_job_states')} WHERE ${scope()} AND state_raw='running'
+        UNION DISTINCT SELECT job_id FROM evidence
+      ), classified AS (
+        SELECT f.created_month,f.failed,e.job_id IS NOT NULL AS tool_error,r.job_id IS NOT NULL AS ran,
+          COALESCE(DATE_TRUNC(DATE(u.create_time),MONTH)=f.created_month,FALSE) AS new_user
+        FROM finished f LEFT JOIN evidence e USING(job_id) LEFT JOIN ran r USING(job_id)
+          LEFT JOIN ${t('fact_users')} u ON ${scope('u')} AND u.user_id=f.user_id
+      )
+      SELECT @server,@epoch,created_month,COUNT(*),COUNTIF(failed AND tool_error),COUNTIF(failed AND ran AND NOT tool_error),
+        COUNTIF(failed AND NOT ran),IF(@users_complete,COUNTIF(new_user),NULL),IF(@users_complete,COUNTIF(new_user AND failed),NULL),
+        IF(@outcomes_collected AND created_month<DATE_TRUNC(DATE(TIMESTAMP(@cutoff)),MONTH),'complete','collecting'),@revision
+      FROM classified GROUP BY created_month;
+    END IF;`;
+}
 export function rebuildSQL(c, progress = null) {
   const t = id => tableName(c,c.centralDataset,id);
   const jobFields = contract.components.jobs.fields.map(f => f.name);
@@ -212,6 +241,7 @@ export function rebuildSQL(c, progress = null) {
     END IF;
     ${familySQL(t)}
     ${progress ? engagementSQL(t) : ''}
+    ${progress ? outcomesSQL(t) : ''}
     INSERT INTO ${t('applied_bundles')} SELECT bundle_id,server_id,source_epoch,@revision,CURRENT_TIMESTAMP() FROM todo;
   END IF;
   ${progress ? progressSQL(c) : ''}
@@ -231,6 +261,10 @@ export async function rebuildFacts(c,budget,options={}) {
     Object.assign(params,{activity_end:activity?.target??null,activity_floor:activity?.floor??null,cutoff:options.progress.cutoff,
       engagement_collected:Boolean(options.progress.collected&&users?.complete&&activity?.complete&&activity.floor)});
     Object.assign(types,{activity_end:'INT64',activity_floor:'STRING',cutoff:'STRING',engagement_collected:'BOOL'});
+    const components=options.progress.components??[];
+    Object.assign(params,{users_complete:Boolean(users?.complete),
+      outcomes_collected:Boolean(options.progress.collected&&components.includes('job_states')&&components.includes('failure_evidence'))});
+    Object.assign(types,{users_complete:'BOOL',outcomes_collected:'BOOL'});
   }
   const rows=await budget.query(rebuildSQL(c,options.progress),params,types,{timeoutMs:rebuildTimeoutMs});
   return {revision,applied:rows[0]?.applied};

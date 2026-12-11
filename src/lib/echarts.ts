@@ -47,10 +47,13 @@ export function axisTooltip(
   format: (value: number) => string,
   {
     showTotal = false,
+    totalSeries = null,
     comparison = null,
     omitSeries = [],
   }: {
     showTotal?: boolean;
+    /** The series the total adds up; all shown series when not given. */
+    totalSeries?: string[] | null;
     comparison?: TooltipComparison | null;
     omitSeries?: string[];
   } = {},
@@ -99,8 +102,9 @@ export function axisTooltip(
         return `${main}<div style="margin-left:18px;color:${AXIS_TEXT};font-size:11px">vs ${comparedMonth}: ${format(prior)}${delta}</div>`;
       });
 
-      if (showTotal && present.length > 1) {
-        const total = present.reduce((sum, param) => sum + param.value, 0);
+      const summed = totalSeries ? present.filter((param) => totalSeries.includes(param.seriesName)) : present;
+      if (showTotal && summed.length > 1) {
+        const total = summed.reduce((sum, param) => sum + param.value, 0);
         rows.push(row('', 'Total', format(total), true));
       }
 
