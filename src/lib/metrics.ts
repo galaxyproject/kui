@@ -282,15 +282,19 @@ export function movingAverageByMonth(
   key: MetricKey,
   window = TREND_WINDOW_MONTHS,
 ): Map<string, number | null> {
-  const values = series(months, key);
-  return new Map(
-    months.map((record, index) => {
-      if (index < window - 1) return [record.month, null];
-      const span = values.slice(index - window + 1, index + 1);
-      if (span.some((value) => value === null)) return [record.month, null];
-      return [record.month, (span as number[]).reduce((sum, value) => sum + value, 0) / window];
-    }),
-  );
+  const averages = trailingAverage(series(months, key), window);
+  return new Map(months.map((record, index) => [record.month, averages[index]]));
+}
+
+/** Mean of each value and the ones before it; null until the window is full
+ *  and wherever it holds a gap. */
+export function trailingAverage(values: Series, window = TREND_WINDOW_MONTHS): Series {
+  return values.map((_, index) => {
+    if (index < window - 1) return null;
+    const span = values.slice(index - window + 1, index + 1);
+    if (span.some((value) => value === null)) return null;
+    return (span as number[]).reduce((sum, value) => sum + value, 0) / window;
+  });
 }
 
 /** Newest present value of a standalone series aligned to `months`. */

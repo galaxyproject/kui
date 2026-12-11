@@ -1,22 +1,30 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { ChevronRight } from '@lucide/vue';
 import DateRangePicker from '../controls/DateRangePicker.vue';
 import GroupedBarChart from '../charts/GroupedBarChart.vue';
 import StackedBarChart from '../charts/StackedBarChart.vue';
 import ChartCard from '../cards/ChartCard.vue';
+import ServersTable from '../cards/ServersTable.vue';
 import StatCard from '../cards/StatCard.vue';
 import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
-import { compact, monthLabel, shiftMonth } from '../../lib/format';
+import { bytes, compact, dayLabel, monthLabel, shiftMonth } from '../../lib/format';
+import { withBase } from '../../lib/paths';
+import { GALAXY_DARK } from '../../lib/echarts';
+import { storageForRange } from '../../lib/storage';
 import {
+  failureShareByServer,
   headlineTotal,
   mixedMonths,
-  ratioSeriesByServer,
+  networkPriorSeries,
+  networkSeries,
   seriesByServer,
+  storageTotal,
   unifiedMonths,
   type AggregateInput,
 } from '../../lib/aggregate';
-import { hasData, recordsAt, type MetricKey } from '../../lib/metrics';
+import { hasData, latest, percentChange, recordsAt, sliceRange, trailingAverage, valueAt, type MetricKey } from '../../lib/metrics';
 
 const props = defineProps<{ inputs: AggregateInput[] }>();
 
@@ -27,87 +35,159 @@ const months = computed(() =>
   allMonths.filter((month) => month >= range.value.from && month <= range.value.to),
 );
 
-const HEADLINES: { key: MetricKey; label: string }[] = [
-  { key: 'total_registered', label: 'Total registered users' },
-  { key: 'total_jobs', label: 'Total jobs' },
-  { key: 'total_datasets', label: 'Total datasets' },
-  { key: 'total_workflows', label: 'Total workflows' },
+// Each figure sums every server's newest month in range. Servers report on
+// their own schedules, so a mixed set of months is named rather than hidden.
+const HEADLINES: { key: MetricKey; label: string; caption: (month: string) => string }[] = [
+  { key: 'total_registered', label: 'Registered accounts', caption: (m) => `total as of ${monthLabel(m)}` },
+  { key: 'engaged', label: 'Engaged users', caption: (m) => `ran a job in ${monthLabel(m)}` },
+  { key: 'month_jobs', label: 'Monthly jobs', caption: (m) => `created in ${monthLabel(m)}` },
+  { key: 'allocated_core_hours', label: 'Allocated core-hours', caption: (m) => `in ${monthLabel(m)}` },
 ];
 
 const headlines = computed(() =>
-  HEADLINES.map(({ key, label }) => {
+  HEADLINES.flatMap(({ key, label, caption }) => {
     const total = headlineTotal(props.inputs, range.value.from, range.value.to, key);
-    const caption = mixedMonths(total)
-      ? `newest month per server: ${total.contributions
-          .map((c) => `${c.server} ${monthLabel(c.month)}`)
-          .join(', ')}`
-      : total.contributions.length
-        ? `as of ${monthLabel(total.contributions[0].month)}`
-        : 'no data in range';
-    return { key, label, value: compact(total.total), caption, missing: total.missing };
+    if (!total.contributions.length) return [];
+    const change = percentChange(total.total, total.prior);
+    const parts = [
+      mixedMonths(total) ? 'newest month per server; see Servers' : caption(total.contributions[0].month),
+      total.missing.length ? `no data: ${total.missing.join(', ')}` : '',
+    ];
+    return [{
+      key,
+      label,
+      value: compact(total.total),
+      caption: parts.filter(Boolean).join(' · '),
+      change: change === null ? null : { percent: change, label: 'vs a year earlier' },
+    }];
   }),
 );
 
-const stacked = computed(() => ({
-  total_registered: seriesByServer(props.inputs, months.value, 'total_registered'),
-  new_registrations: seriesByServer(props.inputs, months.value, 'new_registrations'),
-  engaged: seriesByServer(props.inputs, months.value, 'engaged'),
-  total_jobs: seriesByServer(props.inputs, months.value, 'total_jobs'),
-}));
+const storage = computed(() => storageTotal(props.inputs, range.value.to));
+const storageCaption = computed(() => {
+  const dates = new Set(storage.value.contributions.map((c) => c.observation.observed_at.slice(0, 10)));
+  const when = dates.size === 1 ? `as of ${dayLabel(storage.value.contributions[0].observation.observed_at)}` : 'newest per server; see Servers';
+  return [when, storage.value.missing.length ? `no data: ${storage.value.missing.join(', ')}` : ''].filter(Boolean).join(' · ');
+});
+const headlineColumns = computed(
+  () => ['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4', 'lg:grid-cols-5'][
+    headlines.value.length + (storage.value.bytes !== null ? 1 : 0)
+  ],
+);
 
-// Only sites that contribute gxrdb job facts have compute; the rest are named
-// rather than counted as zero.
-const computeReporting = computed(() =>
-  props.inputs.filter(({ snapshot }) =>
-    hasData(recordsAt(snapshot.months, months.value), 'allocated_core_hours'),
-  ),
+const serverRows = computed(() =>
+  props.inputs.map(({ server, snapshot }) => {
+    const inRange = sliceRange(snapshot.months, range.value.from, range.value.to);
+    // One month for all monthly figures, so a lagging table shows as a gap
+    // instead of an older figure under a newer month.
+    const newestMonth = (['engaged', 'month_jobs', 'allocated_core_hours'] as const)
+      .flatMap((key) => latest(inRange, key)?.month ?? [])
+      .sort()
+      .at(-1) ?? null;
+    const record = inRange.find((r) => r.month === newestMonth);
+    const inMonth = (key: MetricKey) => (record ? valueAt(record, key) : null);
+    return {
+      id: server.id,
+      name: server.name,
+      color: server.color,
+      href: withBase(`/${server.id}/`),
+      registered: latest(inRange, 'total_registered')?.value ?? null,
+      engaged: inMonth('engaged'),
+      jobs: inMonth('month_jobs'),
+      coreHours: inMonth('allocated_core_hours'),
+      dataHeld: storageForRange(snapshot.storage ?? [], range.value.to)?.known_bytes ?? null,
+      dataHeldDate: storageForRange(snapshot.storage ?? [], range.value.to)?.observed_at ?? null,
+      newestMonth,
+    };
+  }),
 );
-const computeMissing = computed(() =>
-  props.inputs
-    .filter((input) => !computeReporting.value.includes(input))
-    .map(({ server }) => server.shortName),
-);
+
+// Only sites that contribute gxrdb data have these; the rest are named rather
+// than counted as zero.
+function reporting(key: MetricKey) {
+  return props.inputs.filter(({ snapshot }) => hasData(recordsAt(snapshot.months, months.value), key));
+}
+function reportingNote(reported: AggregateInput[]) {
+  const missing = props.inputs.filter((input) => !reported.includes(input)).map(({ server }) => server.shortName);
+  return `Reporting: ${reported.map(({ server }) => server.shortName).join(', ')}` +
+    (missing.length ? `; no data yet: ${missing.join(', ')}` : '');
+}
+const computeReporting = computed(() => reporting('allocated_core_hours'));
+const engagementReporting = computed(() => reporting('engaged_new'));
 const toolReporting = computed(() =>
   props.inputs.filter(({ snapshot }) =>
     snapshot.tools?.months.some((m) => m >= range.value.from && m <= range.value.to),
   ),
 );
 
-const coreHours = computed(() =>
-  seriesByServer(computeReporting.value, months.value, 'allocated_core_hours'),
-);
+// Matches the engaged users colour on the server pages.
+const ENGAGED_GREEN = '#5ba85f';
+const usersBars = computed(() => [
+  { name: 'New registrations', values: networkSeries(props.inputs, months.value, 'new_registrations'), color: GALAXY_DARK },
+  { name: 'Engaged users', values: networkSeries(props.inputs, months.value, 'engaged'), color: ENGAGED_GREEN },
+]);
+// Averaged over the whole history first, then clipped, so the line covers the
+// whole visible range.
+function networkTrend(key: MetricKey) {
+  const averages = trailingAverage(networkSeries(props.inputs, allMonths, key));
+  return months.value.map((month) => averages[allMonths.indexOf(month)] ?? null);
+}
+const usersTrends = computed(() => [
+  { name: 'New registrations, 12-month trend', values: networkTrend('new_registrations'), color: GALAXY_DARK },
+  { name: 'Engaged users, 12-month trend', values: networkTrend('engaged'), color: ENGAGED_GREEN },
+]);
+const usersComparison = computed(() => {
+  return {
+    offsetMonths: YEAR,
+    bySeries: {
+      'New registrations': networkPriorSeries(props.inputs, months.value, 'new_registrations'),
+      'Engaged users': networkPriorSeries(props.inputs, months.value, 'engaged'),
+    },
+  };
+});
 
-const engagedShare = computed(() =>
-  ratioSeriesByServer(props.inputs, months.value, 'engaged_day_plus', 'engaged'),
-);
-const newEngagedShare = computed(() =>
-  ratioSeriesByServer(props.inputs, months.value, 'new_engaged_day_plus', 'new_registrations'),
-);
-const errorRate = computed(() =>
-  ratioSeriesByServer(props.inputs, months.value, 'errored', 'month_jobs'),
-);
+const failureShare = computed(() => failureShareByServer(props.inputs, months.value));
 
 function bars(seriesList: ReturnType<typeof seriesByServer>) {
   return seriesList.map((s) => ({ name: s.shortName, values: s.values, color: s.color }));
 }
 
-function averages(seriesList: ReturnType<typeof seriesByServer>) {
-  return seriesList.map((s) => s.average);
+function byServer(key: MetricKey, inputs = props.inputs) {
+  return bars(seriesByServer(inputs, months.value, key));
 }
 
 // Only the monthly-flow charts get a year-over-year line in the tooltip; on a
 // cumulative counter it would report growth every month and say nothing.
 const YEAR = -12;
 
-function yearOverYear(key: MetricKey) {
+function yearOverYear(key: MetricKey, inputs = props.inputs) {
   const priorMonths = months.value.map((month) => shiftMonth(month, YEAR));
   return {
     offsetMonths: YEAR,
     bySeries: Object.fromEntries(
-      seriesByServer(props.inputs, priorMonths, key).map((s) => [s.shortName, s.values]),
+      seriesByServer(inputs, priorMonths, key).map((s) => [s.shortName, s.values]),
     ),
   };
 }
+
+const contentTotals = computed(() =>
+  (['total_datasets', 'total_workflows'] as const).map((key) => {
+    const total = headlineTotal(props.inputs, range.value.from, range.value.to, key);
+    return {
+      key,
+      label: key === 'total_datasets' ? 'Datasets' : 'Workflows',
+      value: compact(total.total),
+      caption: [
+        mixedMonths(total)
+          ? 'total, newest month per server'
+          : total.contributions.length
+            ? `total as of ${monthLabel(total.contributions[0].month)}`
+            : 'no data in range',
+        total.missing.length && total.contributions.length ? `no data: ${total.missing.join(', ')}` : '',
+      ].filter(Boolean).join(' · '),
+    };
+  }),
+);
 </script>
 
 <template>
@@ -119,52 +199,110 @@ function yearOverYear(key: MetricKey) {
       </p>
     </div>
 
-    <section>
-      <h2 class="section-heading">Total counts across all usegalaxy.* servers</h2>
-      <div class="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+    <!-- Headline figures -->
+    <section aria-label="Headline figures across all usegalaxy.* servers">
+      <div :class="['grid gap-6 sm:grid-cols-2', headlineColumns]">
         <StatCard
-          v-for="headline in headlines"
-          :key="headline.key"
-          :label="headline.label"
-          :value="headline.value"
-          :caption="headline.caption"
-        >
-          <p v-if="headline.missing.length" class="text-xs text-galaxy-muted">
-            no data: {{ headline.missing.join(', ') }}
-          </p>
-        </StatCard>
+          v-for="card in headlines"
+          :key="card.key"
+          :label="card.label"
+          :value="card.value"
+          :caption="card.caption"
+          :change="card.change"
+          size="md"
+        />
+        <StatCard
+          v-if="storage.bytes !== null"
+          label="Data held"
+          :value="bytes(storage.bytes)"
+          :caption="storageCaption"
+          size="md"
+        />
       </div>
     </section>
 
+    <!-- Servers: collapsed by default; the headline strip leads -->
+    <details class="group">
+      <summary class="section-heading flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <ChevronRight class="h-5 w-5 transition-transform group-open:rotate-90" aria-hidden="true" />
+        <h2 class="inline">
+          Servers
+          <span class="text-sm font-normal text-galaxy-muted">({{ serverRows.length }}, newest figures each)</span>
+        </h2>
+      </summary>
+      <ServersTable :rows="serverRows" />
+    </details>
+
+    <!-- Users -->
     <section>
-      <h2 class="section-heading">Totals over time, by server</h2>
+      <h2 class="section-heading">
+        Users
+        <span class="text-sm font-normal text-galaxy-muted">(engaged = ran a job)</span>
+      </h2>
       <div class="grid gap-6 xl:grid-cols-2">
-        <ChartCard title="Total registered users">
-          <StackedBarChart :months="months" :bars="bars(stacked.total_registered)" />
+        <ChartCard
+          class="xl:col-span-2"
+          title="New registrations and engaged users per month"
+          subtitle="all servers combined; per-server figures under Servers above"
+        >
+          <GroupedBarChart :months="months" :bars="usersBars" :trends="usersTrends" :comparison="usersComparison" />
         </ChartCard>
-        <ChartCard title="Total jobs">
-          <StackedBarChart :months="months" :bars="bars(stacked.total_jobs)" />
+        <ChartCard
+          v-if="engagementReporting.length"
+          title="New engaged users"
+          :subtitle="`registered that month; ${reportingNote(engagementReporting)}`"
+        >
+          <StackedBarChart
+            :months="months"
+            :bars="byServer('engaged_new', engagementReporting)"
+            :comparison="yearOverYear('engaged_new', engagementReporting)"
+          />
         </ChartCard>
       </div>
     </section>
 
-    <section v-if="computeReporting.length">
-      <h2 class="section-heading">Allocated compute</h2>
-      <p class="mb-4 text-sm text-galaxy-muted">
-        Reporting: {{ computeReporting.map(({ server }) => server.shortName).join(', ') }}<template
-          v-if="computeMissing.length"
-        >; no data yet: {{ computeMissing.join(', ') }}</template>.
-      </p>
-      <ChartCard title="Allocated core-hours" subtitle="runtime × allocated cores, by job creation month">
-        <StackedBarChart :months="months" :bars="bars(coreHours)" />
+    <!-- Jobs and compute -->
+    <section>
+      <h2 class="section-heading">Jobs and compute</h2>
+      <div class="grid gap-6 xl:grid-cols-2">
+        <ChartCard title="Jobs per month">
+          <StackedBarChart :months="months" :bars="byServer('month_jobs')" :comparison="yearOverYear('month_jobs')" />
+        </ChartCard>
+        <ChartCard
+          v-if="computeReporting.length"
+          title="Allocated core-hours"
+          :subtitle="`runtime × allocated cores, by job creation month; ${reportingNote(computeReporting)}`"
+        >
+          <StackedBarChart
+            :months="months"
+            :bars="byServer('allocated_core_hours', computeReporting)"
+            :comparison="yearOverYear('allocated_core_hours', computeReporting)"
+          />
+        </ChartCard>
+      </div>
+    </section>
+
+    <!-- Job outcomes -->
+    <section>
+      <h2 class="section-heading">Job outcomes</h2>
+      <ChartCard
+        title="Failed jobs per month"
+        subtitle="share of finished jobs where a server reports the breakdown, otherwise of all jobs; dashed lines show each server's range average"
+      >
+        <GroupedBarChart
+          :months="months"
+          :bars="bars(failureShare)"
+          :bar-averages="failureShare.map((s) => s.average)"
+          percent-axis
+          height="h-96"
+        />
       </ChartCard>
     </section>
 
+    <!-- Tools -->
     <section v-if="toolReporting.length">
       <h2 class="section-heading">Tools</h2>
-      <p class="mb-4 text-sm text-galaxy-muted">
-        Reporting: {{ toolReporting.map(({ server }) => server.shortName).join(', ') }}.
-      </p>
+      <p class="mb-4 text-sm text-galaxy-muted">{{ reportingNote(toolReporting) }}.</p>
       <TopToolsCard
         :sources="toolReporting.map(({ snapshot }) => snapshot.tools!)"
         :from="range.from"
@@ -172,56 +310,19 @@ function yearOverYear(key: MetricKey) {
       />
     </section>
 
+    <!-- Content -->
     <section>
-      <h2 class="section-heading">
-        User registrations &amp; engagement
-        <span class="text-sm font-normal text-galaxy-muted">(engaged = ran a job)</span>
-      </h2>
-      <div class="grid gap-6 xl:grid-cols-2">
-        <ChartCard title="New user registrations">
-          <StackedBarChart
-            :months="months"
-            :bars="bars(stacked.new_registrations)"
-            :comparison="yearOverYear('new_registrations')"
-          />
-        </ChartCard>
-        <ChartCard title="Engaged user counts">
-          <StackedBarChart
-            :months="months"
-            :bars="bars(stacked.engaged)"
-            :comparison="yearOverYear('engaged')"
-          />
-        </ChartCard>
-        <ChartCard title="Percent users engaged >1 day" subtitle="dashed lines show each server's range average">
-          <GroupedBarChart
-            :months="months"
-            :bars="bars(engagedShare)"
-            :bar-averages="averages(engagedShare)"
-            percent-axis
-          />
-        </ChartCard>
-        <ChartCard title="Percent new users engaged >1 day" subtitle="dashed lines show each server's range average">
-          <GroupedBarChart
-            :months="months"
-            :bars="bars(newEngagedShare)"
-            :bar-averages="averages(newEngagedShare)"
-            percent-axis
-          />
-        </ChartCard>
-      </div>
-    </section>
-
-    <section>
-      <h2 class="section-heading">Server job error rates</h2>
-      <ChartCard subtitle="errored jobs as a share of that month's jobs; dashed lines show each server's range average">
-        <GroupedBarChart
-          :months="months"
-          :bars="bars(errorRate)"
-          :bar-averages="averages(errorRate)"
-          percent-axis
-          height="h-96"
+      <h2 class="section-heading">Content</h2>
+      <div class="grid gap-6 sm:grid-cols-2">
+        <StatCard
+          v-for="card in contentTotals"
+          :key="card.key"
+          :label="card.label"
+          :value="card.value"
+          :caption="card.caption"
+          size="md"
         />
-      </ChartCard>
+      </div>
     </section>
   </div>
 </template>

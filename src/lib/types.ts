@@ -119,6 +119,9 @@ export interface BarSeries {
   name: string;
   values: (number | null)[];
   color?: string;
+  /** Series sharing a group name stack into one bar beside the others; the
+   *  tooltip adds a total row under the group name. */
+  group?: string;
 }
 
 export interface SnapshotIndexEntry {

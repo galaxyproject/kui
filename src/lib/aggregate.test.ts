@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headlineTotal, mixedMonths, seriesByServer, unifiedMonths } from './aggregate';
+import { failureShareByServer, headlineTotal, networkPriorSeries, networkSeries, mixedMonths, seriesByServer, storageTotal, unifiedMonths } from './aggregate';
 import type { AggregateInput } from './aggregate';
 import type { MonthRecord, ServerEntry } from './types';
 
@@ -87,5 +87,55 @@ describe('headlineTotal', () => {
     const total = headlineTotal(inputs, '2026-03', '2026-03', 'total_registered');
     expect(total.total).toBe(120);
     expect(total.missing).toEqual(['BE']);
+  });
+});
+
+describe('headlineTotal prior year', () => {
+  it('sums each server a year before its own newest month, or gives up when one lacks it', () => {
+    const yearly: AggregateInput[] = [
+      { ...inputs[0], snapshot: { ...inputs[0].snapshot, months: [record('2025-03', 80), record('2026-03', 120)] } },
+      { ...inputs[1], snapshot: { ...inputs[1].snapshot, months: [record('2025-02', 4), record('2026-02', 5)] } },
+    ];
+    expect(headlineTotal(yearly, '2026-01', '2026-03', 'total_registered').prior).toBe(84);
+    expect(headlineTotal(inputs, '2026-01', '2026-03', 'total_registered').prior).toBeNull();
+  });
+});
+
+describe('storageTotal', () => {
+  it('adds each server level and names servers without one', () => {
+    const observation = (bytes: number) => ({ observed_at: '2026-04-02T00:00:00Z', known_bytes: bytes, included_dataset_count: 1, unknown_size_count: 0 });
+    const withStorage: AggregateInput[] = [
+      { ...inputs[0], snapshot: { ...inputs[0].snapshot, storage: [observation(10)] } },
+      inputs[1],
+    ];
+    const total = storageTotal(withStorage, '2026-03');
+    expect([total.bytes, total.missing]).toEqual([10, ['BE']]);
+  });
+});
+
+describe('failureShareByServer', () => {
+  it('uses the legacy errored share where a server has no breakdown', () => {
+    const legacy: AggregateInput[] = [{
+      ...inputs[0],
+      snapshot: { ...inputs[0].snapshot, months: [{ ...record('2026-01', 1), jobs: { total_jobs: null, month_jobs: 200, by_new_users: null, by_new_users_engaged_day_plus: null, errored: 10, errored_by_new_users: null } }] },
+    }];
+    expect(failureShareByServer(legacy, ['2026-01'])[0].values).toEqual([5]);
+  });
+});
+
+describe('networkSeries', () => {
+  it('sums the servers that reported each month', () => {
+    expect(networkSeries(inputs, ['2026-01', '2026-02', '2026-04'], 'total_registered')).toEqual([100, 115, null]);
+  });
+});
+
+describe('networkPriorSeries', () => {
+  it('compares only the servers reporting the month, and gives up when one lacks last year', () => {
+    const yearly: AggregateInput[] = [
+      { ...inputs[0], snapshot: { ...inputs[0].snapshot, months: [record('2025-02', 90), record('2026-02', 110)] } },
+      { ...inputs[1], snapshot: { ...inputs[1].snapshot, months: [record('2025-02', 4), record('2025-03', 3)] } },
+    ];
+    expect(networkPriorSeries(yearly, ['2026-02'], 'total_registered')).toEqual([90]);
+    expect(networkPriorSeries(inputs, ['2026-02'], 'total_registered')).toEqual([null]);
   });
 });

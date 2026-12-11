@@ -56,6 +56,14 @@ describe('axisTooltip', () => {
     expect(text(html)).toContain('Total|125');
   });
 
+  it('adds a compared total row for a stacked group', () => {
+    const html = axisTooltip(integer, {
+      groupTotals: [{ name: 'Engaged users', series: ['New', 'Returning'] }],
+      comparison: { offsetMonths: -12, bySeries: { 'Engaged users': [100] } },
+    }).formatter([param('Registrations', 50), param('New', 20), param('Returning', 90)]);
+    expect(text(html)).toContain('Engaged users|110|vs Jun 2025: 100 ▲ +10%');
+  });
+
   it('omits the total when only one series has data, since it would repeat it', () => {
     const html = axisTooltip(integer, { showTotal: true }).formatter([
       param('US', 100),

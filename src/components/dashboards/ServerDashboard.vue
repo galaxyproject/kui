@@ -8,7 +8,6 @@ import {
   Wrench,
 } from '@lucide/vue';
 import DateRangePicker from '../controls/DateRangePicker.vue';
-import BarChart from '../charts/BarChart.vue';
 import GroupedBarChart from '../charts/GroupedBarChart.vue';
 import ChartCard from '../cards/ChartCard.vue';
 import GaugeCard from '../cards/GaugeCard.vue';
@@ -141,7 +140,7 @@ function averageChange(key: MetricKey) {
 // absolute value rather than becoming a delta.
 const toolsInstalled = computed(() => latest(rows.value, 'tool_installs'));
 
-// Green keeps engagement apart from the dark registrations chart above it.
+// Green keeps engagement apart from the dark registrations bars beside it.
 const ENGAGED_GREEN = '#5ba85f';
 
 // Months with the gxrdb split show new and returning accounts; other months
@@ -161,9 +160,9 @@ const engagedBars = computed(() => {
   }
   const split = (record: (typeof rows.value)[number]) => record.engagement?.engaged_new != null;
   return [
-    { name: 'Returning accounts', values: rows.value.map((r) => (split(r) ? r.engagement!.engaged_returning : null)), color: ENGAGED_GREEN },
-    { name: 'New accounts', values: rows.value.map((r) => (split(r) ? r.engagement!.engaged_new : null)), color: '#2f6f3a' },
-    { name: 'Engaged users (no split)', values: rows.value.map((r) => (split(r) ? null : (r.users?.engaged ?? null))), color: '#a9cfab' },
+    { name: 'Returning engaged accounts', values: rows.value.map((r) => (split(r) ? r.engagement!.engaged_returning : null)), color: ENGAGED_GREEN, group: 'Engaged users' },
+    { name: 'New engaged accounts', values: rows.value.map((r) => (split(r) ? r.engagement!.engaged_new : null)), color: '#2f6f3a', group: 'Engaged users' },
+    { name: 'Engaged users (no split)', values: rows.value.map((r) => (split(r) ? null : (r.users?.engaged ?? null))), color: '#a9cfab', group: 'Engaged users' },
   ];
 });
 
@@ -193,7 +192,7 @@ const outcomeBars = computed(() => [
 const HEADLINES: { label: string; key: MetricKey; caption: (month: string) => string }[] = [
   { label: 'Registered accounts', key: 'total_registered', caption: (m) => `total as of ${monthLabel(m)}` },
   { label: 'Engaged users', key: 'engaged', caption: (m) => `ran a job in ${monthLabel(m)}` },
-  { label: 'Jobs', key: 'month_jobs', caption: (m) => `created in ${monthLabel(m)}` },
+  { label: 'Monthly jobs', key: 'month_jobs', caption: (m) => `created in ${monthLabel(m)}` },
   { label: 'Allocated core-hours', key: 'allocated_core_hours', caption: (m) => `in ${monthLabel(m)}` },
 ];
 const headlines = computed(() =>
@@ -284,18 +283,24 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
       <div class="grid gap-6 lg:grid-cols-3">
         <ChartCard
           class="lg:col-span-2"
-          title="New registrations"
-          subtitle="outlined box: same month, prior year"
+          title="New registrations and engaged users per month"
+          :subtitle="hasEngagement ? 'engaged split: new = registered that month; imported jobs not counted' : ''"
         >
-          <BarChart
+          <GroupedBarChart
             :months="months"
-            :values="series(rows, 'new_registrations')"
-            name="New registrations"
-            :color="GALAXY_DARK"
-            :trend="trendSeries('new_registrations')"
-            :comparison="yearOverYear({ 'New registrations': 'new_registrations' })"
-            :ghost="priorYearSeries('new_registrations')"
-            ghost-style="inset"
+            :bars="[{ name: 'New registrations', values: series(rows, 'new_registrations'), color: GALAXY_DARK }, ...engagedBars]"
+            :comparison="
+              yearOverYear({
+                'New registrations': 'new_registrations',
+                'Engaged users': 'engaged',
+                'Engaged users (no split)': 'engaged',
+              })
+            "
+            :trends="[
+              { name: 'New registrations, 12-month trend', values: trendSeries('new_registrations'), color: GALAXY_DARK },
+              { name: 'Engaged users, 12-month trend', values: trendSeries('engaged'), color: ENGAGED_GREEN },
+            ]"
+            height="h-80"
           />
         </ChartCard>
         <div class="grid content-start gap-6">
@@ -304,31 +309,8 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
             :value="integer(avgNewRegistrations)"
             caption="mean over selected range"
             :change="averageChange('new_registrations')"
+            size="md"
           />
-        </div>
-      </div>
-
-      <div class="mt-6 grid gap-6 lg:grid-cols-3">
-        <ChartCard
-          class="lg:col-span-2"
-          title="Engaged users"
-          :subtitle="
-            hasEngagement
-              ? 'outlined box: same month, prior year; new = registered that month; imported jobs not counted'
-              : 'outlined box: same month, prior year'
-          "
-        >
-          <GroupedBarChart
-            :months="months"
-            :bars="engagedBars"
-            :stack="true"
-            :trend="trendSeries('engaged')"
-            :comparison="yearOverYear({ 'Engaged users': 'engaged', 'Engaged users (no split)': 'engaged' })"
-            :ghost="priorYearSeries('engaged')"
-            ghost-style="inset"
-          />
-        </ChartCard>
-        <div class="grid content-start gap-6">
           <GaugeCard
             v-if="hasEngagement"
             label="Avg. new engaged users"

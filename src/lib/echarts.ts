@@ -48,12 +48,15 @@ export function axisTooltip(
   {
     showTotal = false,
     totalSeries = null,
+    groupTotals = [],
     comparison = null,
     omitSeries = [],
   }: {
     showTotal?: boolean;
     /** The series the total adds up; all shown series when not given. */
     totalSeries?: string[] | null;
+    /** A total row per stacked group of series, compared like a series. */
+    groupTotals?: { name: string; series: string[] }[];
     comparison?: TooltipComparison | null;
     omitSeries?: string[];
   } = {},
@@ -90,17 +93,25 @@ export function axisTooltip(
         ? monthLabel(shiftMonth(params[0].axisValue, comparison.offsetMonths))
         : '';
 
-      const rows = present.map((param) => {
-        const main = row(param.marker, param.seriesName, format(param.value));
-        const prior = comparison?.bySeries[param.seriesName]?.[param.dataIndex];
+      const compared = (main: string, name: string, value: number, dataIndex: number) => {
+        const prior = comparison?.bySeries[name]?.[dataIndex];
         if (prior === null || prior === undefined || !Number.isFinite(prior)) return main;
 
-        const change = prior === 0 ? null : ((param.value - prior) / prior) * 100;
+        const change = prior === 0 ? null : ((value - prior) / prior) * 100;
         // Deliberately no red/green: a rise in errored jobs is not an improvement.
         const arrow = change === null || change === 0 ? '' : change > 0 ? '▲' : '▼';
         const delta = change === null ? '' : ` ${arrow} ${signedPercent(change)}`;
         return `${main}<div style="margin-left:18px;color:${AXIS_TEXT};font-size:11px">vs ${comparedMonth}: ${format(prior)}${delta}</div>`;
-      });
+      };
+      const rows = present.map((param) =>
+        compared(row(param.marker, param.seriesName, format(param.value)), param.seriesName, param.value, param.dataIndex),
+      );
+      for (const group of groupTotals) {
+        const parts = present.filter((param) => group.series.includes(param.seriesName));
+        if (parts.length < 2) continue;
+        const total = parts.reduce((sum, param) => sum + param.value, 0);
+        rows.push(compared(row('', group.name, format(total), true), group.name, total, parts[0].dataIndex));
+      }
 
       const summed = totalSeries ? present.filter((param) => totalSeries.includes(param.seriesName)) : present;
       if (showTotal && summed.length > 1) {

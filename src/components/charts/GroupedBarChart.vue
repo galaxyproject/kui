@@ -29,6 +29,8 @@ const props = withDefaults(
      *  that used to sit here — the stat card beside the chart already states
      *  that number, and a trend says something the card cannot. */
     trend?: Series | null;
+    /** Several named trend lines, for charts with more than one bar series. */
+    trends?: BarSeries[] | null;
     /** One dashed reference line per bar series, in the series' own color. */
     barAverages?: (number | null)[] | null;
     /** Prior-period values shown beneath each tooltip row. */
@@ -47,6 +49,7 @@ const props = withDefaults(
     line: null,
     backdrop: null,
     trend: null,
+    trends: null,
     barAverages: null,
     comparison: null,
     ghost: null,
@@ -90,8 +93,8 @@ const option = computed(() => {
       type: 'bar',
       name: series.name,
       data: series.values,
-      stack: props.stack ? 'total' : undefined,
-      itemStyle: { color, borderRadius: props.stack ? 0 : 2 },
+      stack: props.stack ? 'total' : series.group,
+      itemStyle: { color, borderRadius: props.stack || series.group ? 0 : 2 },
       barWidth: props.backdrop ? '45%' : undefined,
       barMaxWidth: BAR_MAX_WIDTH,
       z: 3,
@@ -186,20 +189,22 @@ const option = computed(() => {
       ]
     : [];
 
-  const trendSeries = trendValues.value
-    ? [
-        {
-          type: 'line',
-          name: TREND_SERIES,
-          data: trendValues.value,
-          connectNulls: false,
-          symbol: 'none',
-          z: 5,
-          lineStyle: { color: GALAXY_TREND, width: 2.5 },
-          itemStyle: { color: GALAXY_TREND },
-        },
-      ]
-    : [];
+  const trendLine = (name: string, data: Series, color: string) => ({
+    type: 'line',
+    name,
+    data,
+    connectNulls: false,
+    symbol: 'none',
+    z: 5,
+    lineStyle: { color, width: 2.5 },
+    itemStyle: { color },
+  });
+  const trendSeries = [
+    ...(trendValues.value ? [trendLine(TREND_SERIES, trendValues.value, GALAXY_TREND)] : []),
+    ...(props.trends ?? [])
+      .filter((trend) => trend.values.some((value) => value !== null))
+      .map((trend) => trendLine(trend.name, trend.values, trend.color ?? GALAXY_TREND)),
+  ];
 
   return {
     ...base,
@@ -223,6 +228,10 @@ const option = computed(() => {
       showTotal: props.stack,
       // Lines drawn over stacked bars (trend, new users' rate) are not parts.
       totalSeries: props.bars.map((bar) => bar.name),
+      groupTotals: [...new Set(props.bars.flatMap((bar) => (bar.group ? [bar.group] : [])))].map((group) => ({
+        name: group,
+        series: props.bars.filter((bar) => bar.group === group).map((bar) => bar.name),
+      })),
       comparison: props.comparison,
       // The comparison line under each row already states last year's value.
       omitSeries: [PRIOR_YEAR_SERIES],
@@ -234,7 +243,7 @@ const option = computed(() => {
         Boolean(props.line) ||
         Boolean(props.backdrop) ||
         Boolean(ghostValues.value) ||
-        Boolean(trendValues.value),
+        trendSeries.length > 0,
     },
     series: [...backdropSeries, ...ghostSeries, ...barSeries, ...lineSeries, ...trendSeries],
   };

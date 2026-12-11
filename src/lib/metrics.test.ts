@@ -18,6 +18,7 @@ import {
   ratioSeries,
   series,
   sliceRange,
+  trailingAverage,
 } from './metrics';
 import type { MonthRecord } from './types';
 
@@ -359,5 +360,11 @@ describe('compute metrics', () => {
     ];
     expect(series(records, 'allocated_core_hours')).toEqual([null, null, 12.5]);
     expect(hasData(records.slice(0, 2), 'allocated_core_hours')).toBe(false);
+  });
+});
+
+describe('trailingAverage', () => {
+  it('waits for a full window and breaks at gaps', () => {
+    expect(trailingAverage([1, 2, 3, null, 5, 6], 2)).toEqual([null, 1.5, 2.5, null, null, 5.5]);
   });
 });
