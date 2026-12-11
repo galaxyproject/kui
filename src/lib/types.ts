@@ -41,11 +41,26 @@ export interface MonthRecord {
   compute?: ComputeMetrics | null;
 }
 
+/** Monthly jobs and allocated core-hours per tool, versions combined, for the
+ *  tools that reach any month's top ranks; values align with `months`. */
+export interface ToolEntry {
+  id: string;
+  jobs: number[];
+  core_hours: (number | null)[];
+}
+
+export interface ToolCounts {
+  months: string[];
+  entries: ToolEntry[];
+}
+
 export interface Snapshot {
   schemaVersion: number;
   server: string;
   generatedAt: string;
   months: MonthRecord[];
+  /** Absent from snapshots built without gxrdb data. */
+  tools?: ToolCounts;
 }
 
 export interface ServerEntry {

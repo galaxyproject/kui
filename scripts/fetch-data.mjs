@@ -102,6 +102,62 @@ async function fetchCompute(bq, gxrdb) {
   );
 }
 
+// Galaxy's own upload, conversion, metadata and collection-operation tools
+// are left out of the ranking; versions of one Toolshed tool are combined.
+// Every month's top 200 by jobs or by core-hours are kept, so the dashboard
+// can rank any selected range without carrying ~2,400 tools a month.
+const TOOL_CANDIDATES_PER_MONTH = 200;
+async function fetchTools(bq, gxrdb) {
+  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.centralDataset}.${name}\``;
+  const query = `
+    WITH published AS (
+      SELECT c.creation_month AS month FROM ${table('coverage')} c
+      WHERE c.server_id = @server AND c.source_epoch = @epoch AND c.family = 'jobs'
+        AND c.creation_month >= '1970-01-01' AND c.status != 'collecting'
+        AND c.creation_month < DATE_TRUNC(DATE(TIMESTAMP(JSON_VALUE(c.details_json, '$.collection.cutoff'))), MONTH)
+    ), tools AS (
+      SELECT t.created_month AS month,
+        REGEXP_REPLACE(t.tool_id_raw, r'^(.*/repos/[^/]+/[^/]+/[^/]+)/[^/]+$', r'\\1') AS tool,
+        SUM(t.job_count) AS jobs, SUM(t.allocated_core_hours) AS core_hours
+      FROM ${table('monthly_tools')} t JOIN published p ON p.month = t.created_month
+      WHERE t.server_id = @server AND t.source_epoch = @epoch AND t.created_month >= '1970-01-01'
+        AND t.tool_id_raw IS NOT NULL AND NOT STARTS_WITH(t.tool_id_raw, '__')
+        AND NOT STARTS_WITH(t.tool_id_raw, 'CONVERTER_') AND t.tool_id_raw != 'upload1'
+      GROUP BY month, tool
+    ), candidates AS (
+      SELECT DISTINCT tool FROM (
+        SELECT tool, core_hours,
+          RANK() OVER (PARTITION BY month ORDER BY jobs DESC) AS by_jobs,
+          RANK() OVER (PARTITION BY month ORDER BY core_hours DESC) AS by_core_hours
+        FROM tools)
+      WHERE by_jobs <= ${TOOL_CANDIDATES_PER_MONTH}
+        OR (core_hours IS NOT NULL AND by_core_hours <= ${TOOL_CANDIDATES_PER_MONTH})
+    ), tool_months AS (SELECT DISTINCT month FROM tools)
+    SELECT FORMAT_DATE('%Y-%m', p.month) AS month, c.tool, t.jobs,
+      CAST(ROUND(t.core_hours, 1) AS STRING) AS core_hours
+    FROM tool_months p CROSS JOIN candidates c LEFT JOIN tools t ON t.month = p.month AND t.tool = c.tool
+    ORDER BY c.tool, month`;
+  const [rows] = await bq.query({
+    query,
+    location: gxrdb.location,
+    params: { server: gxrdb.serverId, epoch: gxrdb.sourceEpoch },
+  });
+  const months = [...new Set(rows.map((row) => row.month))].sort();
+  const byTool = new Map();
+  for (const row of rows) {
+    if (!byTool.has(row.tool)) {
+      byTool.set(row.tool, { id: row.tool, jobs: months.map(() => 0), core_hours: months.map(() => 0) });
+    }
+    const entry = byTool.get(row.tool);
+    const index = months.indexOf(row.month);
+    // Collected months are complete, so a tool with no jobs that month ran
+    // zero jobs; core-hours stay null when its jobs reported no metrics.
+    entry.jobs[index] = toNumber(row.jobs) ?? 0;
+    entry.core_hours[index] = row.jobs === null ? 0 : toNumber(row.core_hours);
+  }
+  return { months, entries: [...byTool.values()] };
+}
+
 function allMonthsBetween(first, last) {
   const months = [];
   let [year, month] = first.split('-').map(Number);
@@ -180,17 +236,20 @@ async function main() {
     }
 
     let compute = null;
+    let tools = null;
     if (gxrdb?.serverId === server.id) {
       try {
         compute = await fetchCompute(bq, gxrdb);
         console.log(`  ${server.id}: gxrdb compute → ${compute.size} months`);
+        tools = await fetchTools(bq, gxrdb);
+        console.log(`  ${server.id}: gxrdb tools → ${tools.entries.length} candidates`);
       } catch (error) {
         failures.push(`${server.id}/gxrdb: ${error.message}`);
       }
     }
 
     const months = mergeIntoMonths(tableRows, compute);
-    const snapshot = { schemaVersion: 1, server: server.id, generatedAt, months };
+    const snapshot = { schemaVersion: 1, server: server.id, generatedAt, months, ...(tools ? { tools } : {}) };
 
     indexEntries.push({
       server: server.id,

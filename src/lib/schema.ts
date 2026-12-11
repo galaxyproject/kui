@@ -41,11 +41,32 @@ export const monthRecordSchema = z.object({
   compute: computeMetricsSchema.nullable().optional(),
 });
 
+export const toolCountsSchema = z
+  .object({
+    months: z.array(monthKey),
+    entries: z.array(
+      z.object({
+        id: z.string().min(1),
+        jobs: z.array(z.number().int().nonnegative()),
+        core_hours: z.array(z.number().nonnegative().nullable()),
+      }),
+    ),
+  })
+  .refine(
+    (tools) =>
+      tools.entries.every(
+        (entry) =>
+          entry.jobs.length === tools.months.length && entry.core_hours.length === tools.months.length,
+      ),
+    'tool values must align with tool months',
+  );
+
 export const snapshotSchema = z.object({
   schemaVersion: z.literal(1),
   server: z.string().min(1),
   generatedAt: z.string(),
   months: z.array(monthRecordSchema),
+  tools: toolCountsSchema.optional(),
 });
 
 export const snapshotIndexSchema = z.object({

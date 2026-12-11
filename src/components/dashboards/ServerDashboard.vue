@@ -15,6 +15,7 @@ import ChartCard from '../cards/ChartCard.vue';
 import GaugeCard from '../cards/GaugeCard.vue';
 import SparkStatCard from '../cards/SparkStatCard.vue';
 import StatCard from '../cards/StatCard.vue';
+import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
 import { compact, integer, monthLabel, shiftMonth } from '../../lib/format';
 import { GALAXY_ACCENT, GALAXY_ALERT, GALAXY_DARK, GALAXY_PRIMARY } from '../../lib/echarts';
@@ -51,6 +52,10 @@ const hasJobs = has('month_jobs');
 const hasUsage = has('total_datasets');
 
 const hasCompute = has('allocated_core_hours');
+const toolSources = props.snapshot.tools ? [props.snapshot.tools] : [];
+const hasTools = computed(() =>
+  toolSources.some((tools) => tools.months.some((m) => m >= range.value.from && m <= range.value.to)),
+);
 
 const totalRegistered = computed(() => latest(rows.value, 'total_registered'));
 const avgNewRegistrations = computed(() => average(series(rows.value, 'new_registrations')));
@@ -400,6 +405,12 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
           />
         </div>
       </div>
+    </section>
+
+    <!-- 5. Tools -->
+    <section v-if="hasTools">
+      <h2 class="section-heading">Tools</h2>
+      <TopToolsCard :sources="toolSources" :from="range.from" :to="range.to" />
     </section>
   </div>
 </template>

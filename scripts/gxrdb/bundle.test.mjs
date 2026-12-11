@@ -86,9 +86,11 @@ test('fact rebuild replaces child snapshots only from bundles that requested the
 test('fact rebuild replaces all affected months in one pass',()=>{
   const sql=rebuildSQL(c);
   assert.doesNotMatch(sql,/FOR slice/);
-  for (const table of ['fact_jobs','monthly_compute'])
+  for (const table of ['fact_jobs','monthly_compute','monthly_tools'])
     assert.match(sql,new RegExp(`DELETE FROM \`[^\`]+\\.${table}\` WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST\\(affected_months\\)`));
   assert.match(sql,/GROUP BY created_month;/);
+  // Copied and imported jobs did not run here, so they must not rank tools.
+  assert.match(sql,/INSERT INTO `[^`]+\.monthly_tools`[^;]*is_present AND compute_eligibility='eligible'[^;]*GROUP BY created_month,tool_id_raw;/);
   assert.match(sql,/FROM UNNEST\(affected_months\) month/);
 });
 

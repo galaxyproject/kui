@@ -192,6 +192,11 @@ by 3,600. Copied/imported jobs and unsettled jobs do not contribute. Declared
 slots are not an enforced CPU limit. Cgroup counters remain raw and unresolved,
 with separate CPU/memory/OOM presence and trust.
 
+`monthly_tools` keeps, per month and recorded tool ID (version included), the
+jobs that were neither copied nor imported, how many reported runtime and
+slots, and their allocated core-hours. Grouping versions and ranking happen
+when the dashboard snapshot is built.
+
 `monthly_compute.pending_jobs` reports unsettled observed jobs. The old
 `provisional` and `coverage_verified` summary fields are removed. Collection
 progress in private `coverage` distinguishes a still-incomplete backfill or
@@ -220,7 +225,9 @@ with no links has zero.
 
 `node scripts/fetch-data.mjs --gxrdb gxrdb/dev.json` adds each month's
 allocated core-hours from `monthly_compute` to the configured server's
-snapshot. It reads only months whose collection is captured and that end before
+snapshot, and monthly jobs and core-hours for every tool that reaches any
+month's top 200 by either (versions combined; Galaxy's `__*`, `CONVERTER_*`
+and `upload1` tools excluded), so the dashboard can rank any selected range. It reads only months whose collection is captured and that end before
 the recorded cutoff, and writes to `data/snapshots-local/`. That directory is not committed; local builds
 prefer it over `data/snapshots/`, so deployed builds never include development
 data.

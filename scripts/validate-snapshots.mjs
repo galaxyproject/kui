@@ -42,8 +42,8 @@ for (const file of files) {
   if (registry && !registry.servers.some((s) => s.id === snapshot.server)) {
     problems.push(`${file}: server '${snapshot.server}' is not in servers.yml`);
   }
-  if (snapshot.months.some((m) => m.compute !== undefined)) {
-    problems.push(`${file}: committed snapshots must not contain gxrdb compute data`);
+  if (snapshot.months.some((m) => m.compute !== undefined) || snapshot.tools !== undefined) {
+    problems.push(`${file}: committed snapshots must not contain gxrdb compute or tool data`);
   }
   const months = snapshot.months.map((m) => m.month);
   if (months.some((m, i) => i > 0 && m <= months[i - 1])) {

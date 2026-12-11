@@ -5,6 +5,7 @@ import GroupedBarChart from '../charts/GroupedBarChart.vue';
 import StackedBarChart from '../charts/StackedBarChart.vue';
 import ChartCard from '../cards/ChartCard.vue';
 import StatCard from '../cards/StatCard.vue';
+import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
 import { compact, monthLabel, shiftMonth } from '../../lib/format';
 import {
@@ -66,6 +67,12 @@ const computeMissing = computed(() =>
     .filter((input) => !computeReporting.value.includes(input))
     .map(({ server }) => server.shortName),
 );
+const toolReporting = computed(() =>
+  props.inputs.filter(({ snapshot }) =>
+    snapshot.tools?.months.some((m) => m >= range.value.from && m <= range.value.to),
+  ),
+);
+
 const coreHours = computed(() =>
   seriesByServer(computeReporting.value, months.value, 'allocated_core_hours'),
 );
@@ -151,6 +158,18 @@ function yearOverYear(key: MetricKey) {
       <ChartCard title="Allocated core-hours" subtitle="runtime × allocated cores, by job creation month">
         <StackedBarChart :months="months" :bars="bars(coreHours)" />
       </ChartCard>
+    </section>
+
+    <section v-if="toolReporting.length">
+      <h2 class="section-heading">Tools</h2>
+      <p class="mb-4 text-sm text-galaxy-muted">
+        Reporting: {{ toolReporting.map(({ server }) => server.shortName).join(', ') }}.
+      </p>
+      <TopToolsCard
+        :sources="toolReporting.map(({ snapshot }) => snapshot.tools!)"
+        :from="range.from"
+        :to="range.to"
+      />
     </section>
 
     <section>

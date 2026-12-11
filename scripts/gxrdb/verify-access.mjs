@@ -16,7 +16,7 @@ export async function verifyAccess() {
   await verifyTables(central, c);
   const own = await permission(org.dataset(c.intakeDataset).table('jobs'), ['bigquery.tables.getData', 'bigquery.tables.updateData']);
   if (!own.has('bigquery.tables.updateData')) throw new Error('org_intake_write_missing');
-  for (const id of ['retained_jobs', 'acceptance_records', 'coverage', 'publications', 'processing_runs', 'fact_jobs', 'monthly_compute', 'retained_manifests', 'applied_bundles', 'quarantine']) {
+  for (const id of ['retained_jobs', 'acceptance_records', 'coverage', 'publications', 'processing_runs', 'fact_jobs', 'monthly_compute', 'monthly_tools', 'retained_manifests', 'applied_bundles', 'quarantine']) {
     const actual = await permission(org.dataset(c.centralDataset).table(id), ['bigquery.tables.getData', 'bigquery.tables.updateData']);
     if (actual.size) throw new Error('org_central_access_leak');
   }

@@ -69,6 +69,13 @@ export function definitions(contract) {
     field('job_count', 'INTEGER', true), field('eligible_terminal_jobs', 'INTEGER', true), field('allocation_jobs', 'INTEGER', true),
     field('pending_jobs', 'INTEGER', true), field('allocated_core_hours', 'BIGNUMERIC'), field('revision_id', 'STRING', true),
   ] }, timePartitioning: { type: 'MONTH', field: 'created_month' }, clustering: { fields: ['server_id', 'source_epoch'] }, requirePartitionFilter: true };
+  // Every tool ID as recorded, version included; grouping and ranking happen
+  // when the dashboard snapshot is built.
+  out.tables['central.monthly_tools'] = { schema: { fields: [
+    field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('created_month', 'DATE', true),
+    field('tool_id_raw', 'STRING'), field('job_count', 'INTEGER', true), field('allocation_jobs', 'INTEGER', true),
+    field('allocated_core_hours', 'BIGNUMERIC'), field('revision_id', 'STRING', true),
+  ] }, timePartitioning: { type: 'MONTH', field: 'created_month' }, clustering: { fields: ['server_id', 'source_epoch', 'tool_id_raw'] }, requirePartitionFilter: true };
   const factKeys = { users: 'user_id', job_states: 'job_id', failure_evidence: 'job_id', job_datasets: 'job_id',
     dataset_features: 'dataset_instance_id', dataset_numeric_features: 'dataset_instance_id' };
   for (const [name, key] of Object.entries(factKeys)) {

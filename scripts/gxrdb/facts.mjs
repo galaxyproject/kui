@@ -164,6 +164,12 @@ export function rebuildSQL(c, progress = null) {
         SUM(allocated_core_hours),@revision
       FROM ${t('fact_jobs')} WHERE created_month IN UNNEST(affected_months) AND server_id=@server AND source_epoch=@epoch AND is_present
       GROUP BY created_month;
+    DELETE FROM ${t('monthly_tools')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST(affected_months);
+    INSERT INTO ${t('monthly_tools')}
+      SELECT @server,@epoch,created_month,tool_id_raw,COUNT(*),COUNTIF(allocation_status='usable'),SUM(allocated_core_hours),@revision
+      FROM ${t('fact_jobs')} WHERE created_month IN UNNEST(affected_months) AND server_id=@server AND source_epoch=@epoch
+        AND is_present AND compute_eligibility='eligible'
+      GROUP BY created_month,tool_id_raw;
     INSERT INTO ${t('publications')}
       SELECT @revision,@server,month,'allocated_core_hours',IF(COALESCE(p.pending,0)>0,'pending','settled'),CURRENT_TIMESTAMP(),
         TO_JSON_STRING(STRUCT('allocated-core-hours-v1' AS definition,ARRAY(SELECT bundle_id FROM todo ORDER BY observation_generation) AS bundles))
