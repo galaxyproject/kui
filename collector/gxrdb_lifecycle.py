@@ -325,6 +325,9 @@ class Monthly:
             lifecycle.update(reexportStart=lifecycle['backfillStart'], reexportEnd=lifecycle['watermark'],
                              reexportWatermark=lifecycle['backfillStart'], reexportComponents=self.policy['jobComponents'])
             c.save()
+        # The generation lookup reads every intake table, so it is charged to
+        # the run's budget rather than to whichever queue submits first.
+        c.load_generation_floor()
         results = {q:{'submitted':0,'status':'not_run'} for q in QUEUES}
         for queue in QUEUES:
             if queue in FAMILY_QUEUES and not self.policy['families'][queue]:

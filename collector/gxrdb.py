@@ -509,6 +509,14 @@ class Collector:
             shutil.rmtree(source)
         (self.root/(identity+'.export.log')).unlink(missing_ok=True)
 
+    def load_generation_floor(self):
+        if self.generation_floor is None:
+            tables = [(self.c['centralDataset'], 'org_receipts'), (self.c['intakeDataset'], 'manifests'), (self.c['intakeDataset'], 'jobs'), (self.c['intakeDataset'], 'numeric_metrics')]
+            union = ' UNION ALL '.join(f"SELECT observation_generation FROM {self.table(ds,t)} WHERE server_id=@server AND source_epoch=@epoch" for ds,t in tables)
+            maximum = self.api.query('SELECT CAST(COALESCE(MAX(observation_generation),0) AS STRING) AS generation FROM ('+union+')', {'server': self.c['serverId'], 'epoch': self.c['sourceEpoch']})
+            self.generation_floor = number(maximum[0]['generation'])+1
+        return self.generation_floor
+
     def collect(self, selection=None, collection=None, components=None, limits=None):
         self.clean()
         self.recover_and_upload()
@@ -521,12 +529,7 @@ class Collector:
         size = sum(p.stat().st_size for p in self.root.rglob('*') if p.is_file())
         if len(self.state['pending']) >= self.c['maxPendingBundles'] or size + 2*self.c['maxOutputBytes'] + 2097152 > self.c['maxSpoolBytes']:
             raise ValueError('spool_budget_exhausted')
-        if self.generation_floor is None:
-            tables = [(self.c['centralDataset'], 'org_receipts'), (self.c['intakeDataset'], 'manifests'), (self.c['intakeDataset'], 'jobs'), (self.c['intakeDataset'], 'numeric_metrics')]
-            union = ' UNION ALL '.join(f"SELECT observation_generation FROM {self.table(ds,t)} WHERE server_id=@server AND source_epoch=@epoch" for ds,t in tables)
-            maximum = self.api.query('SELECT CAST(COALESCE(MAX(observation_generation),0) AS STRING) AS generation FROM ('+union+')', {'server': self.c['serverId'], 'epoch': self.c['sourceEpoch']})
-            self.generation_floor = number(maximum[0]['generation'])+1
-        generation = max(number(self.state['nextGeneration']), self.generation_floor)
+        generation = max(number(self.state['nextGeneration']), self.load_generation_floor())
         if generation >= MAX_INT64:
             raise ValueError('generation_exhausted')
         identity = str(uuid.uuid4())

@@ -340,6 +340,19 @@ class FamilyQueues(LifecycleCase):
         result=self.restart().run(bounds,datetime.fromisoformat(self.source.now))
         self.assertEqual(result['queues']['storage']['submitted'],1)
 
+    def test_generation_lookup_uses_the_run_budget_not_a_small_queue_budget(self):
+        self.config['monthly']['families']={'storage':True}
+        self.config['monthly']['storage']={'bundles':1,'seconds':900,'queryBytes':1}
+        budgets=[]
+        query=self.api.query
+        def recording(sql, params=None):
+            if 'MAX(observation_generation)' in sql:
+                budgets.append(self.api.remaining)
+            return query(sql, params)
+        self.api.query=recording
+        self.assertEqual(self.run_families()['queues']['storage']['submitted'],1)
+        self.assertEqual(budgets,[4294967296])
+
     def test_disabled_families_do_not_run(self):
         result=self.run_cycle()
         self.assertEqual(result['queues']['storage'],{'submitted':0,'status':'disabled'})
