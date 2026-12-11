@@ -156,18 +156,19 @@ export function rebuildSQL(c, progress = null) {
     )
     SELECT *,CASE WHEN allocation_status='usable' THEN SAFE_DIVIDE(SAFE_MULTIPLY(runtime_seconds,slots_allocated),CAST(3600 AS BIGNUMERIC)) END AS allocated_core_hours,
       @revision AS revision_id FROM statuses;
-    FOR slice IN (SELECT month FROM UNNEST(affected_months) month) DO
-      DELETE FROM ${t('fact_jobs')} WHERE server_id=@server AND source_epoch=@epoch AND created_month=slice.month;
-      INSERT INTO ${t('fact_jobs')} (${factFields}) SELECT ${factFields} FROM replacement WHERE created_month=slice.month;
-      DELETE FROM ${t('monthly_compute')} WHERE server_id=@server AND source_epoch=@epoch AND created_month=slice.month;
-      INSERT INTO ${t('monthly_compute')}
-        SELECT @server,@epoch,slice.month,COUNT(*),COUNTIF(compute_eligibility='eligible' AND is_terminal),COUNTIF(allocation_status='usable'),COUNTIF(NOT is_terminal),
-          SUM(allocated_core_hours),@revision
-        FROM ${t('fact_jobs')} WHERE created_month=slice.month AND server_id=@server AND source_epoch=@epoch AND is_present
-        HAVING COUNT(*)>0;
-      INSERT INTO ${t('publications')} VALUES(@revision,@server,slice.month,'allocated_core_hours',IF((SELECT COUNTIF(NOT is_terminal) FROM replacement WHERE created_month=slice.month)>0,'pending','settled'),CURRENT_TIMESTAMP(),
-        TO_JSON_STRING(STRUCT('allocated-core-hours-v1' AS definition,ARRAY(SELECT bundle_id FROM todo ORDER BY observation_generation) AS bundles)));
-    END FOR;
+    DELETE FROM ${t('fact_jobs')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST(affected_months);
+    INSERT INTO ${t('fact_jobs')} (${factFields}) SELECT ${factFields} FROM replacement WHERE created_month IN UNNEST(affected_months);
+    DELETE FROM ${t('monthly_compute')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST(affected_months);
+    INSERT INTO ${t('monthly_compute')}
+      SELECT @server,@epoch,created_month,COUNT(*),COUNTIF(compute_eligibility='eligible' AND is_terminal),COUNTIF(allocation_status='usable'),COUNTIF(NOT is_terminal),
+        SUM(allocated_core_hours),@revision
+      FROM ${t('fact_jobs')} WHERE created_month IN UNNEST(affected_months) AND server_id=@server AND source_epoch=@epoch AND is_present
+      GROUP BY created_month;
+    INSERT INTO ${t('publications')}
+      SELECT @revision,@server,month,'allocated_core_hours',IF(COALESCE(p.pending,0)>0,'pending','settled'),CURRENT_TIMESTAMP(),
+        TO_JSON_STRING(STRUCT('allocated-core-hours-v1' AS definition,ARRAY(SELECT bundle_id FROM todo ORDER BY observation_generation) AS bundles))
+      FROM UNNEST(affected_months) month
+      LEFT JOIN (SELECT created_month,COUNTIF(NOT is_terminal) AS pending FROM replacement GROUP BY created_month) p ON p.created_month=month;
     IF rebuild_null THEN
       DELETE FROM ${t('fact_jobs')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IS NULL;
       INSERT INTO ${t('fact_jobs')} (${factFields}) SELECT ${factFields} FROM replacement WHERE created_month IS NULL;
@@ -179,6 +180,8 @@ export function rebuildSQL(c, progress = null) {
   COMMIT TRANSACTION;
   SELECT COUNT(*) AS applied FROM ${t('applied_bundles')} WHERE revision_id=@revision;`;
 }
+// One transaction over every unapplied bundle; a year of org jobs takes minutes.
+const rebuildTimeoutMs=20*60*1000;
 export async function rebuildFacts(c,budget,options={}) {
   const revision=options.revision??randomUUID();
   const params={server:c.serverId,epoch:c.sourceEpoch,revision};
@@ -187,6 +190,6 @@ export async function rebuildFacts(c,budget,options={}) {
     Object.assign(params,{progress:JSON.stringify(options.progress),floor:options.progress.floor,collected:options.progress.collected});
     Object.assign(types,{progress:'STRING',floor:'STRING',collected:'BOOL'});
   }
-  const rows=await budget.query(rebuildSQL(c,options.progress),params,types);
+  const rows=await budget.query(rebuildSQL(c,options.progress),params,types,{timeoutMs:rebuildTimeoutMs});
   return {revision,applied:rows[0]?.applied};
 }

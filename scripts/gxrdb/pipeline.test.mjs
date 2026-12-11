@@ -20,7 +20,7 @@ test('pilot config refuses unrelated datasets, colliding identities and unsafe i
   for (const patch of [
     { intakeDataset: 'kui' }, { centralDataset: c.intakeDataset }, { projectId: 'project` WHERE TRUE' },
     { centralServiceAccountId: c.orgServiceAccountId }, { maximumBytesBilled: '0' },
-    { maximumBytesBilled: '1000000000001' }, { serverId: 'another-server' },
+    { maximumBytesBilled: '1000000000001' }, { rebuildReserveBytes: c.maximumBytesBilled }, { rebuildReserveBytes: undefined }, { serverId: 'another-server' },
     { githubRepositoryId: "123' || true" },
   ]) assert.throws(() => validateConfig({ ...c, ...patch }));
 });
@@ -52,6 +52,22 @@ test('empty Slice A run performs no bundle acceptance and records its run', asyn
   assert.equal(calls.length,4);
   assert.match(calls[3].query,/INSERT INTO .*processing_runs/);
   assert.equal(calls[3].params.status,'processed');
+});
+test('bundles beyond the rebuild reserve stay in intake for a later run', async () => {
+  const calls=[];
+  const bq={createQueryJob:async options=>{
+    calls.push(options);
+    const rows=calls.length===1?[{bundle_id:'a'},{bundle_id:'b'}]:[];
+    return [{getQueryResults:async results=>{assert.equal(results.timeoutMs,undefined); return [rows];},getMetadata:async()=>[{statistics:{query:{totalBytesBilled:calls.length===1?'10':'0'}}}]}];
+  }};
+  const result=await processBundles(bq,{...c,maximumBytesBilled:'20',rebuildReserveBytes:'15'},{checkTables:skipMetadata});
+  assert.equal(result.accepted,0);
+  assert.equal(result.deferred,2);
+  assert.equal(calls.length,4);
+  assert.match(calls[2].query,/BEGIN TRANSACTION/);
+  assert.equal(calls[2].jobTimeoutMs,20*60*1000);
+  assert.equal(calls[0].jobTimeoutMs,120000);
+  assert.equal(calls[3].params.count,'0');
 });
 test('metadata failure stops before any query or write', async () => {
   const bq=fakeBQ('0');

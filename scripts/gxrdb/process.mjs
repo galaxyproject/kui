@@ -32,8 +32,10 @@ export async function processBundles(bq,c,options={}) {
   const budget = new QueryBudget(bq,c);
   const submissions = await intakeBundles(c,budget);
   const runId = randomUUID(); const started = new Date().toISOString();
-  let accepted = 0, rejected = 0, acceptedJobs = 0;
+  let accepted = 0, rejected = 0, acceptedJobs = 0, deferred = 0;
   for (const row of submissions) {
+    // Bundles left in intake are accepted by a later run; the rebuild must fit.
+    if (budget.remaining < BigInt(c.rebuildReserveBytes)) { deferred++; continue; }
     try {
       const result = await acceptBundle(row.manifest_json,row.transport_json,c,budget,options.jobClient??bq,{envelope:row,...options});
       if (!result.replay) { accepted++; acceptedJobs += result.manifest.components.find(x=>x.name==='jobs')?.rows ?? 0; }
@@ -48,9 +50,9 @@ export async function processBundles(bq,c,options={}) {
   await budget.query(`INSERT INTO ${tableName(c,c.centralDataset,'processing_runs')}
     (run_id,started_at,finished_at,status,manifest_count,workflow_run_id)
     VALUES(@run,TIMESTAMP(@started),CURRENT_TIMESTAMP(),@status,@count,@workflow)`,
-    {run:runId,started,status:rejected?'quarantined':'processed',count:String(submissions.length),workflow:process.env.GITHUB_RUN_ID??null},
+    {run:runId,started,status:rejected?'quarantined':'processed',count:String(submissions.length-deferred),workflow:process.env.GITHUB_RUN_ID??null},
     {run:'STRING',started:'STRING',status:'STRING',count:'INT64',workflow:'STRING'});
-  const summary={collection:progress ? {cycle:progress.cycle,collected:progress.collected} : null,run_id:runId,status:rejected?'quarantined':'processed',accepted,rejected,accepted_jobs:acceptedJobs,query_count:budget.queries,bytes_billed_per_accepted_job:acceptedJobs ? (budget.billed/BigInt(acceptedJobs)).toString() : null,bytes_billed:budget.billed.toString(),revision:publication.revision};
+  const summary={collection:progress ? {cycle:progress.cycle,collected:progress.collected} : null,run_id:runId,status:rejected?'quarantined':'processed',accepted,rejected,deferred,accepted_jobs:acceptedJobs,query_count:budget.queries,bytes_billed_per_accepted_job:acceptedJobs ? (budget.billed/BigInt(acceptedJobs)).toString() : null,bytes_billed:budget.billed.toString(),revision:publication.revision};
   console.log(JSON.stringify(summary));
   if (rejected) throw new Error('bundles_quarantined');
   return summary;

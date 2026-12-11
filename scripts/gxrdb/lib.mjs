@@ -23,6 +23,7 @@ export function validateConfig(c) {
   if (!/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(c.projectId)) throw new Error('invalid_project');
   if (!/^[A-Z][A-Z0-9-]*$/.test(c.location)) throw new Error('invalid_location');
   if (!/^[1-9][0-9]*$/.test(c.maximumBytesBilled) || BigInt(c.maximumBytesBilled) > 1_000_000_000_000n) throw new Error('invalid_byte_budget');
+  if (!/^[1-9][0-9]*$/.test(c.rebuildReserveBytes) || BigInt(c.rebuildReserveBytes) >= BigInt(c.maximumBytesBilled)) throw new Error('invalid_rebuild_reserve');
   for (const key of ['orgServiceAccountId', 'centralServiceAccountId', 'workloadPoolId', 'workloadProviderId']) {
     if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(c[key])) throw new Error('invalid_identity');
   }
@@ -50,15 +51,15 @@ export function tableName(c, dataset, table) {
 }
 export class QueryBudget {
   constructor(bq, c) { this.bq = bq; this.c = c; this.remaining = BigInt(c.maximumBytesBilled); this.billed = 0n; this.queries = 0; }
-  async query(query, params = {}, types = {}) {
+  async query(query, params = {}, types = {}, { timeoutMs = 120000 } = {}) {
     if (this.remaining <= 0n) throw new Error('query_budget_exhausted');
     this.queries++;
     const [job] = await this.bq.createQueryJob({ query, params, types,
       useLegacySql: false, location: this.c.location, maximumBytesBilled: this.remaining.toString(),
-      jobTimeoutMs: 120000, labels: { application: 'gxrdb', environment: 'development' },
+      jobTimeoutMs: timeoutMs, labels: { application: 'gxrdb', environment: 'development' },
     });
     let rows, originalError;
-    try { [rows] = await job.getQueryResults({ wrapIntegers: true, timeoutMs: 120000 }); }
+    try { [rows] = await job.getQueryResults({ wrapIntegers: true }); }
     catch (error) { originalError = error; }
     let metadata;
     try { [metadata] = await job.getMetadata(); }

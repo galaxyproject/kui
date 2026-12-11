@@ -83,6 +83,15 @@ test('fact rebuild replaces child snapshots only from bundles that requested the
   assert.match(sql,/ASSERT NOT EXISTS\(SELECT 1 FROM activity_ranges a JOIN activity_ranges b/);
 });
 
+test('fact rebuild replaces all affected months in one pass',()=>{
+  const sql=rebuildSQL(c);
+  assert.doesNotMatch(sql,/FOR slice/);
+  for (const table of ['fact_jobs','monthly_compute'])
+    assert.match(sql,new RegExp(`DELETE FROM \`[^\`]+\\.${table}\` WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST\\(affected_months\\)`));
+  assert.match(sql,/GROUP BY created_month;/);
+  assert.match(sql,/FROM UNNEST\(affected_months\) month/);
+});
+
 test('dataset components need their parents and match the bundle links',()=>{
   const all=['jobs','numeric_metrics','job_datasets','dataset_features','dataset_numeric_features'];
   const sql=acceptanceSQL(validate(example(range('jobs','0','10'),all)),c);
