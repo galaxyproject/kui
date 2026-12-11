@@ -69,6 +69,10 @@ def configuration(path):
         c.setdefault(key, default)
         if type(c[key]) is not int or not minimum <= c[key] <= maximum:
             raise ValueError('invalid_budget')
+    # Source statement timeout for exports whose request sets none; gxadmin's
+    # own default is two minutes.
+    if 'statementTimeoutMs' in c and (type(c['statementTimeoutMs']) is not int or not 1000 <= c['statementTimeoutMs'] <= 3600000):
+        raise ValueError('invalid_budget')
     c.setdefault('location', 'US')
     c.setdefault('maximumBytesBilled', '4294967296')
     number(c['maximumBytesBilled'])
@@ -452,8 +456,9 @@ class Collector:
                 source_request = {k: request[k] for k in ['timestampInterpretation','selection','maxRows','maxOutputBytes','maxRuntimeSeconds']}
                 source_request['maxRangeWidth'] = request.get('maxRangeWidth', self.c.get('maxRangeWidth', 50000))
                 source_request['components'] = request.get('components', DEFAULT_COMPONENTS)
-                if 'statementTimeoutMs' in request:
-                    source_request['statementTimeoutMs'] = request['statementTimeoutMs']
+                timeout = request.get('statementTimeoutMs', self.c.get('statementTimeoutMs'))
+                if timeout:
+                    source_request['statementTimeoutMs'] = timeout
                 request_path = self.root/'requests'/(identity+'.source.json')
                 atomic(request_path, source_request)
                 if not source.exists():

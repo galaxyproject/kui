@@ -84,7 +84,9 @@ the end, the new set is recorded as collected and the queue stops.
 
 With all seven job components, a 50,000-ID bundle on usegalaxy.org is about
 510 MB of uncompressed JSON Lines and its two dataset-feature statements take
-about 95 s on a warm cache. Use `maxRangeWidth` 25000 and `maxOutputBytes`
+about 95 s on a warm cache. gxadmin's default statement timeout is two minutes;
+set `statementTimeoutMs` (for example 300000) in the collector configuration to
+give every export more, which also applies to requests already waiting. Use `maxRangeWidth` 25000 and `maxOutputBytes`
 536870912 (512 MiB) there; activity can use `activityRangeWidth` 1000000.
 
 `monthly.jobComponents` (default `jobs`, `numeric_metrics`) adds `job_states`,

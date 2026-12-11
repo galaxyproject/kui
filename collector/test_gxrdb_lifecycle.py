@@ -356,6 +356,12 @@ class FamilyQueues(LifecycleCase):
         self.assertEqual(self.run_families()['queues']['storage']['submitted'],1)
         self.assertEqual(budgets,[4294967296])
 
+    def test_configured_statement_timeout_reaches_job_exports(self):
+        self.config['statementTimeoutMs']=300000
+        self.run_cycle()
+        job=next(r for r in self.source.requests if r['selection']['entity']=='jobs')
+        self.assertEqual(job['statementTimeoutMs'],300000)
+
     def test_disabled_families_do_not_run(self):
         result=self.run_cycle()
         self.assertEqual(result['queues']['storage'],{'submitted':0,'status':'disabled'})
