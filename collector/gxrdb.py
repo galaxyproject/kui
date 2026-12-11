@@ -116,6 +116,12 @@ def table_schemas():
     return schemas
 
 
+def bq_failure(result, fallback='bq_command_failed'):
+    # bq prints its error to stdout with --format=json, and its stderr can hold
+    # nothing but dependency warnings.
+    return RuntimeError('\n'.join(x.strip() for x in (result.stdout, result.stderr) if x and x.strip()) or fallback)
+
+
 class BigQuery:
     def __init__(self, c):
         self.c = c
@@ -143,7 +149,7 @@ class BigQuery:
         if result.returncode:
             if 'Not found: Job' in result.stdout + result.stderr:
                 return None
-            raise RuntimeError(result.stderr or result.stdout)
+            raise bq_failure(result)
         return json.loads(result.stdout)
 
     def wait(self, job_id):
@@ -164,12 +170,12 @@ class BigQuery:
         job = self.wait(job_id)
         if job is None or job['status'].get('errorResult'):
             self.remaining = 0
-            raise RuntimeError(result.stderr or result.stdout or 'receipt_query_failed')
+            raise bq_failure(result, 'receipt_query_failed')
         self.remaining -= int(job.get('statistics', {}).get('query', {}).get('totalBytesBilled', '0'))
         if self.remaining < 0:
             raise ValueError('query_budget_exceeded')
         if result.returncode:
-            raise RuntimeError(result.stderr or result.stdout)
+            raise bq_failure(result)
         return json.loads(result.stdout)
 
     def load(self, path, table, schema, job_id, source_format='NEWLINE_DELIMITED_JSON'):
@@ -180,7 +186,7 @@ class BigQuery:
             str(path), str(schema_path)], job_id)
         job = self.wait(job_id)
         if job is None:
-            raise RuntimeError(result.stderr or result.stdout or 'load_response_unknown')
+            raise bq_failure(result, 'load_response_unknown')
         return job
 
 
