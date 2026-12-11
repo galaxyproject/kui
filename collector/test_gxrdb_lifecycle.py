@@ -101,7 +101,9 @@ class API:
         if 'manifest_json,pending_jobs_json' in sql:
             return sorted([r for r in self.receipts.values() if int(r['generation'])>int(params['after'])],key=lambda r:int(r['generation']))[:100]
         if 'MAX(observation_generation)' in sql:
-            generations=[int(row['observation_generation']) for rows in self.parts.values() for row in rows]
+            assert '.jobs`' not in sql and '.numeric_metrics`' not in sql
+            generations=[int(row['observation_generation']) for rows in self.parts.values() for row in rows if 'manifest_json' in row]
+            generations+=[int(r['generation']) for r in self.receipts.values()]
             return [{'generation':str(max(generations,default=0))}]
         return [{'status':self.receipts[params['id']].get('status','accepted')}] if params['id'] in self.receipts else []
 

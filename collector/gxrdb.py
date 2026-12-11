@@ -511,7 +511,11 @@ class Collector:
 
     def load_generation_floor(self):
         if self.generation_floor is None:
-            tables = [(self.c['centralDataset'], 'org_receipts'), (self.c['intakeDataset'], 'manifests'), (self.c['intakeDataset'], 'jobs'), (self.c['intakeDataset'], 'numeric_metrics')]
+            # Only bundles with a manifest row can be accepted, so their
+            # generations are the ones a new bundle must not reuse. Component
+            # tables hold far more rows and would make this lookup's cost grow
+            # with every job collected.
+            tables = [(self.c['centralDataset'], 'org_receipts'), (self.c['intakeDataset'], 'manifests')]
             union = ' UNION ALL '.join(f"SELECT observation_generation FROM {self.table(ds,t)} WHERE server_id=@server AND source_epoch=@epoch" for ds,t in tables)
             maximum = self.api.query('SELECT CAST(COALESCE(MAX(observation_generation),0) AS STRING) AS generation FROM ('+union+')', {'server': self.c['serverId'], 'epoch': self.c['sourceEpoch']})
             self.generation_floor = number(maximum[0]['generation'])+1

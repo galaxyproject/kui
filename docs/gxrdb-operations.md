@@ -166,6 +166,11 @@ watermarks. Accepted gaps remain explicit; state recovery never jumps over a
 missing range. Pending refresh remembers its cursor across retries. All source
 IDs and generations remain exact decimal strings.
 
+A new bundle's generation is above every generation in the site's receipts and
+in the intake manifests, so a collector whose local state was lost never
+reuses one that a submitted bundle could still be accepted with. Component
+rows without a manifest can never be accepted and are not consulted.
+
 Monthly mode reconstructs missing local state from accepted receipts in
 generation order. Unaccepted ranges can be safely replayed with fresh generations;
 latest facts prevent double counting. Preserve unacknowledged spool files. A
