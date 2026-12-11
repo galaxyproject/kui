@@ -39,9 +39,9 @@ const months = computed(() =>
 // their own schedules, so a mixed set of months is named rather than hidden.
 const HEADLINES: { key: MetricKey; label: string; caption: (month: string) => string }[] = [
   { key: 'total_registered', label: 'Registered accounts', caption: (m) => `total as of ${monthLabel(m)}` },
-  { key: 'engaged', label: 'Engaged users', caption: (m) => `ran a job in ${monthLabel(m)}` },
+  { key: 'engaged', label: 'Monthly engaged users', caption: (m) => `ran a job in ${monthLabel(m)}` },
   { key: 'month_jobs', label: 'Monthly jobs', caption: (m) => `created in ${monthLabel(m)}` },
-  { key: 'allocated_core_hours', label: 'Allocated core-hours', caption: (m) => `in ${monthLabel(m)}` },
+  { key: 'allocated_core_hours', label: 'Monthly core-hours', caption: (m) => `allocated in ${monthLabel(m)}` },
 ];
 
 const headlines = computed(() =>
@@ -68,6 +68,23 @@ const storageCaption = computed(() => {
   const dates = new Set(storage.value.contributions.map((c) => c.observation.observed_at.slice(0, 10)));
   const when = dates.size === 1 ? `as of ${dayLabel(storage.value.contributions[0].observation.observed_at)}` : 'newest per server; see Servers';
   return [when, storage.value.missing.length ? `no data: ${storage.value.missing.join(', ')}` : ''].filter(Boolean).join(' · ');
+});
+// Same order as the servers table: totals first, then the monthly figures.
+const headlineCards = computed(() => {
+  const cards: { key: string; label: string; value: string; caption: string; change: { percent: number; label: string } | null }[] = [
+    ...headlines.value,
+  ];
+  if (storage.value.bytes !== null) {
+    const position = cards.findIndex((card) => card.key === 'total_registered') + 1;
+    cards.splice(position, 0, {
+      key: 'data_held',
+      label: 'Data held',
+      value: bytes(storage.value.bytes),
+      caption: storageCaption.value,
+      change: null,
+    });
+  }
+  return cards;
 });
 const headlineColumns = computed(
   () => ['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4', 'lg:grid-cols-5'][
@@ -203,19 +220,12 @@ const contentTotals = computed(() =>
     <section aria-label="Headline figures across all usegalaxy.* servers">
       <div :class="['grid gap-6 sm:grid-cols-2 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2', headlineColumns]">
         <StatCard
-          v-for="card in headlines"
+          v-for="card in headlineCards"
           :key="card.key"
           :label="card.label"
           :value="card.value"
           :caption="card.caption"
           :change="card.change"
-          size="md"
-        />
-        <StatCard
-          v-if="storage.bytes !== null"
-          label="Data held"
-          :value="bytes(storage.bytes)"
-          :caption="storageCaption"
           size="md"
         />
       </div>

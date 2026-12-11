@@ -191,15 +191,16 @@ const outcomeBars = computed(() => [
 // with the same month a year earlier.
 const HEADLINES: { label: string; key: MetricKey; caption: (month: string) => string }[] = [
   { label: 'Registered accounts', key: 'total_registered', caption: (m) => `total as of ${monthLabel(m)}` },
-  { label: 'Engaged users', key: 'engaged', caption: (m) => `ran a job in ${monthLabel(m)}` },
+  { label: 'Monthly engaged users', key: 'engaged', caption: (m) => `ran a job in ${monthLabel(m)}` },
   { label: 'Monthly jobs', key: 'month_jobs', caption: (m) => `created in ${monthLabel(m)}` },
-  { label: 'Allocated core-hours', key: 'allocated_core_hours', caption: (m) => `in ${monthLabel(m)}` },
+  { label: 'Monthly core-hours', key: 'allocated_core_hours', caption: (m) => `allocated in ${monthLabel(m)}` },
 ];
 const headlines = computed(() =>
   HEADLINES.flatMap(({ label, key, caption }) => {
     const entry = newestWithYearChange(props.snapshot.months, rows.value, key);
     if (!entry) return [];
     return [{
+      key,
       label,
       value: compact(entry.value),
       caption: caption(entry.month),
@@ -207,6 +208,17 @@ const headlines = computed(() =>
     }];
   }),
 );
+// Same order as the network page: totals first, then the monthly figures.
+const headlineCards = computed(() => {
+  const cards: { label: string; value: string; caption: string; change: { percent: number; label: string } | null }[] = [
+    ...headlines.value,
+  ];
+  if (storage.value) {
+    const position = headlines.value.findIndex((card) => card.key === 'total_registered') + 1;
+    cards.splice(position, 0, { label: 'Data held', value: bytes(storage.value.known_bytes), caption: storageCaption.value, change: null });
+  }
+  return cards;
+});
 const HEADLINE_COLUMNS = ['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4', 'lg:grid-cols-5'];
 const headlineColumns = computed(() => HEADLINE_COLUMNS[headlines.value.length + (storage.value ? 1 : 0)]);
 
@@ -262,7 +274,7 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
     <section v-if="headlines.length" aria-label="Headline figures">
       <div :class="['grid gap-6 sm:grid-cols-2 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2', headlineColumns]">
         <StatCard
-          v-for="card in headlines"
+          v-for="card in headlineCards"
           :key="card.label"
           :label="card.label"
           :value="card.value"
@@ -270,7 +282,6 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
           :change="card.change"
           size="md"
         />
-        <StatCard v-if="storage" label="Data held" :value="bytes(storage.known_bytes)" :caption="storageCaption" size="md" />
       </div>
     </section>
 
