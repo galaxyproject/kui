@@ -216,6 +216,15 @@ their total, known and maximum logical size (`dataset.total_size`). The count
 and totals are null when a reference is missing or a size is unknown; a job
 with no links has zero.
 
+## Local dashboard preview
+
+`node scripts/fetch-data.mjs --gxrdb gxrdb/dev.json` adds each month's
+allocated core-hours from `monthly_compute` to the configured server's
+snapshot. It reads only months whose collection is captured and that end before
+the recorded cutoff, and writes to `data/snapshots-local/`. That directory is not committed; local builds
+prefer it over `data/snapshots/`, so deployed builds never include development
+data.
+
 ## Central operation and access
 
 Schemas are generated at runtime from the export contract. To inspect them:

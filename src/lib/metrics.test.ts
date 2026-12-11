@@ -303,3 +303,17 @@ describe('hasData', () => {
     expect(hasData(fixture, 'tool_installs')).toBe(false);
   });
 });
+
+describe('compute metrics', () => {
+  const compute = { allocated_core_hours: 12.5 };
+
+  it('reads compute values and treats snapshots without them as missing', () => {
+    const records: MonthRecord[] = [
+      { month: '2026-01', users: null, jobs: null, usage: null },
+      { month: '2026-02', users: null, jobs: null, usage: null, compute: null },
+      { month: '2026-03', users: null, jobs: null, usage: null, compute },
+    ];
+    expect(series(records, 'allocated_core_hours')).toEqual([null, null, 12.5]);
+    expect(hasData(records.slice(0, 2), 'allocated_core_hours')).toBe(false);
+  });
+});

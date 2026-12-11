@@ -9,7 +9,10 @@ const VALUE_SIZE = { sm: 'text-xl', md: 'text-2xl', lg: 'text-3xl' } as const;
 const props = withDefaults(
   defineProps<{
     label: string;
-    value: string;
+    /** Headline value; ignored when `insets` are given. */
+    value?: string;
+    /** Several related figures side by side in place of the single value. */
+    insets?: { label: string; value: string }[] | null;
     months: string[];
     values: Series;
     caption?: string;
@@ -17,7 +20,7 @@ const props = withDefaults(
     size?: keyof typeof VALUE_SIZE;
     change?: { percent: number | null; label: string } | null;
   }>(),
-  { caption: '', size: 'lg', change: null },
+  { value: '', insets: null, caption: '', size: 'lg', change: null },
 );
 
 const valueClass = computed(() => VALUE_SIZE[props.size]);
@@ -29,7 +32,13 @@ const valueClass = computed(() => VALUE_SIZE[props.size]);
       <slot name="icon" />
       <span>{{ label }}</span>
     </div>
-    <div :class="['font-bold tabular-nums', valueClass]">{{ value }}</div>
+    <div v-if="insets" class="mt-1 grid grid-cols-2 gap-2">
+      <div v-for="inset in insets" :key="inset.label" class="rounded-md bg-galaxy-bg px-3 py-2">
+        <div class="text-xs text-galaxy-muted">{{ inset.label }}</div>
+        <div class="text-xl font-bold tabular-nums">{{ inset.value }}</div>
+      </div>
+    </div>
+    <div v-else :class="['font-bold tabular-nums', valueClass]">{{ value }}</div>
     <div v-if="caption" class="text-xs text-galaxy-muted">{{ caption }}</div>
     <ChangeChip v-if="change" :percent="change.percent" :label="change.label" />
     <Sparkline :months="months" :values="values" :color="color" />

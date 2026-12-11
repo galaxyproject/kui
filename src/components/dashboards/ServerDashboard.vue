@@ -32,6 +32,7 @@ import {
   recordsAt,
   series,
   sliceRange,
+  sum,
   type MetricKey,
 } from '../../lib/metrics';
 import type { Snapshot } from '../../lib/types';
@@ -48,6 +49,8 @@ const has = (key: MetricKey) => computed(() => hasData(rows.value, key));
 const hasUsers = has('new_registrations');
 const hasJobs = has('month_jobs');
 const hasUsage = has('total_datasets');
+
+const hasCompute = has('allocated_core_hours');
 
 const totalRegistered = computed(() => latest(rows.value, 'total_registered'));
 const avgNewRegistrations = computed(() => average(series(rows.value, 'new_registrations')));
@@ -67,6 +70,9 @@ const erroredByNewUsersAverage = computed(() =>
 );
 
 const YEAR = -12;
+
+const coreHoursAverage = computed(() => average(series(rows.value, 'allocated_core_hours')));
+const coreHoursTotal = computed(() => sum(series(rows.value, 'allocated_core_hours')));
 
 // Cumulative counters are reported as what was created that month; the running
 // total moves to the caption, where it stays available without dominating.
@@ -324,6 +330,19 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
             :values="series(rows, 'month_jobs')"
             :color="GALAXY_ACCENT"
           />
+          <SparkStatCard
+            v-if="hasCompute"
+            label="Allocated core-hours"
+            :insets="[
+              { label: 'Monthly average', value: compact(coreHoursAverage) },
+              { label: 'Total in range', value: compact(coreHoursTotal) },
+            ]"
+            caption="runtime × allocated cores; months with data"
+            :change="averageChange('allocated_core_hours')"
+            :months="months"
+            :values="series(rows, 'allocated_core_hours')"
+            :color="GALAXY_PRIMARY"
+          />
           <GaugeCard
             label="Avg. errored jobs"
             :value="erroredAverage"
@@ -333,17 +352,28 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
         </div>
         <ChartCard
           class="lg:col-span-2"
-          title="Jobs per month"
-          subtitle="pale cap marks months the prior year ran higher"
+          :title="hasCompute ? 'Jobs and allocated core-hours per month' : 'Jobs per month'"
+          :subtitle="
+            hasCompute
+              ? 'dashed outline: allocated core-hours; pale cap: prior year ran higher'
+              : 'pale cap marks months the prior year ran higher'
+          "
         >
           <GroupedBarChart
             :months="months"
             :bars="[{ name: 'Number of jobs', values: series(rows, 'month_jobs'), color: GALAXY_ACCENT }]"
             :line="{ name: 'Number of errored jobs', values: series(rows, 'errored'), color: GALAXY_ALERT }"
+            :backdrop="
+              hasCompute
+                ? { name: 'Allocated core-hours', values: series(rows, 'allocated_core_hours') }
+                : null
+            "
             :trend="trendSeries('month_jobs')"
+            :height="hasCompute ? 'h-[36rem]' : 'h-72'"
             :comparison="
               yearOverYear({
                 'Number of jobs': 'month_jobs',
+                'Allocated core-hours': 'allocated_core_hours',
                 'Number of errored jobs': 'errored',
               })
             "

@@ -20,9 +20,18 @@ onMounted(() => {
   <!-- The caller's height class lands here as a fallthrough attribute, so this
        element must not set its own height: `h-full` would win over it and
        resolve against an auto-height parent, which sends `autoresize` into a
-       grow-measure-grow loop. -->
+       grow-measure-grow loop.
+       Options are replaced rather than merged: series and axes come and go with
+       the date range, and a merge would keep stale ones. -->
   <div class="w-full">
-    <VChart v-if="mounted" :option="option" :aria-label="label" autoresize class="h-full w-full" />
+    <VChart
+      v-if="mounted"
+      :option="option"
+      :update-options="{ notMerge: true }"
+      :aria-label="label"
+      autoresize
+      class="h-full w-full"
+    />
     <div v-else class="h-full w-full animate-pulse rounded bg-galaxy-bg" aria-hidden="true" />
   </div>
 </template>

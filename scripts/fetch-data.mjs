@@ -2,7 +2,11 @@
 // Fetch per-server KUI metrics from BigQuery and write JSON snapshots that are
 // committed to the repo, so the site builds with no GCP access.
 //
-// Usage: node scripts/fetch-data.mjs [--server <id>] [--dry-run]
+// Usage: node scripts/fetch-data.mjs [--server <id>] [--dry-run] [--gxrdb <config>]
+//
+// --gxrdb adds allocated compute from a private gxrdb dataset (for example
+// gxrdb/dev.json) and writes to data/snapshots-local/, which is not committed
+// and which the site prefers over data/snapshots/ when present.
 
 import { BigQuery } from '@google-cloud/bigquery';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -11,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const snapshotDir = join(repoRoot, 'data', 'snapshots');
+const publicSnapshotDir = join(repoRoot, 'data', 'snapshots');
+const localSnapshotDir = join(repoRoot, 'data', 'snapshots-local');
 
 const COLUMNS = {
   users: [
@@ -39,10 +44,11 @@ const COLUMNS = {
 };
 
 function parseArgs(argv) {
-  const args = { server: null, dryRun: false };
+  const args = { server: null, dryRun: false, gxrdb: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--server') args.server = argv[++i];
     else if (argv[i] === '--dry-run') args.dryRun = true;
+    else if (argv[i] === '--gxrdb') args.gxrdb = argv[++i];
   }
   return args;
 }
@@ -66,6 +72,36 @@ async function fetchTable(bq, project, dataset, table, kind) {
   return rows;
 }
 
+// Months are published once the collection cutoff has passed their end and
+// their jobs have been collected. Unfinished jobs are left out of the totals
+// until a later collection sees them finish.
+async function fetchCompute(bq, gxrdb) {
+  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.centralDataset}.${name}\``;
+  const query = `
+    SELECT m.created_month AS month, CAST(ROUND(m.allocated_core_hours, 2) AS STRING) AS allocated_core_hours
+    FROM ${table('monthly_compute')} m
+    JOIN ${table('coverage')} c ON c.server_id = m.server_id AND c.source_epoch = m.source_epoch
+      AND c.family = 'jobs' AND c.creation_month = m.created_month
+    WHERE m.server_id = @server AND m.source_epoch = @epoch
+      AND m.created_month >= '1970-01-01' AND c.creation_month >= '1970-01-01'
+      AND c.status != 'collecting'
+      AND m.created_month < DATE_TRUNC(DATE(TIMESTAMP(JSON_VALUE(c.details_json, '$.collection.cutoff'))), MONTH)
+    ORDER BY month`;
+  const [rows] = await bq.query({
+    query,
+    location: gxrdb.location,
+    params: { server: gxrdb.serverId, epoch: gxrdb.sourceEpoch },
+  });
+  return new Map(
+    rows.map((row) => [
+      monthKey(row.month),
+      {
+        allocated_core_hours: toNumber(row.allocated_core_hours),
+      },
+    ]),
+  );
+}
+
 function allMonthsBetween(first, last) {
   const months = [];
   let [year, month] = first.split('-').map(Number);
@@ -81,16 +117,21 @@ function allMonthsBetween(first, last) {
   return months;
 }
 
-function mergeIntoMonths(tableRows) {
+function mergeIntoMonths(tableRows, compute = null) {
   const byMonth = new Map();
+  const empty = () => ({ users: null, jobs: null, usage: null, ...(compute ? { compute: null } : {}) });
   for (const [kind, rows] of Object.entries(tableRows)) {
     for (const row of rows) {
       const key = monthKey(row.month);
-      if (!byMonth.has(key)) byMonth.set(key, { users: null, jobs: null, usage: null });
+      if (!byMonth.has(key)) byMonth.set(key, empty());
       const metrics = {};
       for (const column of COLUMNS[kind]) metrics[column] = toNumber(row[column]);
       byMonth.get(key)[kind] = metrics;
     }
+  }
+  for (const [key, metrics] of compute ?? []) {
+    if (!byMonth.has(key)) byMonth.set(key, empty());
+    byMonth.get(key).compute = metrics;
   }
   if (byMonth.size === 0) return [];
 
@@ -99,28 +140,30 @@ function mergeIntoMonths(tableRows) {
   const sorted = [...byMonth.keys()].sort();
   return allMonthsBetween(sorted[0], sorted[sorted.length - 1]).map((month) => ({
     month,
-    ...(byMonth.get(month) ?? { users: null, jobs: null, usage: null }),
+    ...(byMonth.get(month) ?? empty()),
   }));
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const registry = parse(await readFile(join(repoRoot, 'servers.yml'), 'utf8'));
-  const servers = args.server
-    ? registry.servers.filter((s) => s.id === args.server)
-    : registry.servers;
+  const gxrdb = args.gxrdb ? JSON.parse(await readFile(join(repoRoot, args.gxrdb), 'utf8')) : null;
+  const only = gxrdb?.serverId ?? args.server;
+  const servers = only ? registry.servers.filter((s) => s.id === only) : registry.servers;
 
   if (servers.length === 0) {
-    console.error(`No server matching '${args.server}' in servers.yml`);
+    console.error(`No server matching '${only}' in servers.yml`);
     process.exit(1);
   }
 
   const bq = new BigQuery({ projectId: registry.project });
+  const snapshotDir = gxrdb ? localSnapshotDir : publicSnapshotDir;
   const generatedAt = new Date().toISOString();
   const failures = [];
   const indexEntries = [];
 
   for (const server of servers) {
+    const failuresBefore = failures.length;
     const tableRows = {};
     for (const kind of ['users', 'jobs', 'usage']) {
       const table = server.tables?.[kind];
@@ -136,7 +179,17 @@ async function main() {
       }
     }
 
-    const months = mergeIntoMonths(tableRows);
+    let compute = null;
+    if (gxrdb?.serverId === server.id) {
+      try {
+        compute = await fetchCompute(bq, gxrdb);
+        console.log(`  ${server.id}: gxrdb compute → ${compute.size} months`);
+      } catch (error) {
+        failures.push(`${server.id}/gxrdb: ${error.message}`);
+      }
+    }
+
+    const months = mergeIntoMonths(tableRows, compute);
     const snapshot = { schemaVersion: 1, server: server.id, generatedAt, months };
 
     indexEntries.push({
@@ -146,7 +199,8 @@ async function main() {
       monthCount: months.length,
     });
 
-    if (!args.dryRun) {
+    // A failed read must not replace a complete snapshot with a partial one.
+    if (!args.dryRun && failures.length === failuresBefore) {
       await mkdir(snapshotDir, { recursive: true });
       await writeFile(join(snapshotDir, `${server.id}.json`), `${JSON.stringify(snapshot, null, 2)}\n`);
     }
@@ -167,7 +221,7 @@ async function main() {
     }
   }
 
-  if (!args.dryRun && !args.server) {
+  if (!args.dryRun && !args.server && !gxrdb) {
     const index = { schemaVersion: 1, generatedAt, servers: indexEntries };
     await writeFile(join(snapshotDir, 'index.json'), `${JSON.stringify(index, null, 2)}\n`);
   }

@@ -23,6 +23,13 @@ export interface UsageMetrics {
   tool_installs: number | null;
 }
 
+/** Allocated compute from gxrdb job facts, by UTC job-creation month: runtime
+ *  times allocated cores of finished jobs that were neither copied nor imported
+ *  and report both values. */
+export interface ComputeMetrics {
+  allocated_core_hours: number | null;
+}
+
 /** One month of raw collected values. Derived metrics are computed at render
  *  time because they depend on the selected date range. */
 export interface MonthRecord {
@@ -30,6 +37,8 @@ export interface MonthRecord {
   users: UserMetrics | null;
   jobs: JobMetrics | null;
   usage: UsageMetrics | null;
+  /** Absent from snapshots built without gxrdb data. */
+  compute?: ComputeMetrics | null;
 }
 
 export interface Snapshot {

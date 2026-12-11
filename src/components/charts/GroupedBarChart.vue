@@ -22,6 +22,9 @@ const props = withDefaults(
     bars: BarSeries[];
     /** Optional line drawn on top of the bars, e.g. errored jobs. */
     line?: BarSeries | null;
+    /** Optional related quantity drawn as a wider, faint bar behind each
+     *  month's bars, on the same axis (e.g. allocated core-hours behind jobs). */
+    backdrop?: BarSeries | null;
     /** Smoothed trend for the first bar series. Replaces the flat range average
      *  that used to sit here — the stat card beside the chart already states
      *  that number, and a trend says something the card cannot. */
@@ -39,6 +42,7 @@ const props = withDefaults(
   }>(),
   {
     line: null,
+    backdrop: null,
     trend: null,
     barAverages: null,
     comparison: null,
@@ -50,6 +54,8 @@ const props = withDefaults(
 );
 
 const BAR_MAX_WIDTH = 28;
+const BACKDROP_MAX_WIDTH = 38;
+const BACKDROP_OUTLINE = '#c9d0d9';
 
 // Overlapping bars share one slot via barGap, which would collapse a genuinely
 // grouped chart, so the ghost only applies to single-series charts. An all-null
@@ -80,6 +86,7 @@ const option = computed(() => {
       data: series.values,
       stack: props.stack ? 'total' : undefined,
       itemStyle: { color, borderRadius: props.stack ? 0 : 2 },
+      barWidth: props.backdrop ? '45%' : undefined,
       barMaxWidth: BAR_MAX_WIDTH,
       z: 3,
       markLine,
@@ -97,6 +104,7 @@ const option = computed(() => {
           name: PRIOR_YEAR_SERIES,
           data: ghostValues.value,
           barGap: '-100%',
+          barWidth: props.backdrop ? '45%' : undefined,
           barMaxWidth: BAR_MAX_WIDTH,
           z: 2,
           silent: true,
@@ -126,6 +134,30 @@ const option = computed(() => {
       ]
     : [];
 
+  // The backdrop sits on a hidden copy of the month axis so it can be centred
+  // on the month at its own width; bars sharing one axis would be placed side
+  // by side or left-aligned instead.
+  const backdropSeries = props.backdrop
+    ? [
+        {
+          type: 'bar',
+          name: props.backdrop.name,
+          data: props.backdrop.values,
+          xAxisIndex: 1,
+          barWidth: '68%',
+          barMaxWidth: BACKDROP_MAX_WIDTH,
+          z: 1,
+          // An outline, so the prior-year fill behind the main bar stays legible.
+          itemStyle: {
+            color: 'transparent',
+            borderColor: props.backdrop.color ?? BACKDROP_OUTLINE,
+            borderWidth: 1,
+            borderType: 'dashed',
+          },
+        },
+      ]
+    : [];
+
   const trendSeries = trendValues.value
     ? [
         {
@@ -143,6 +175,9 @@ const option = computed(() => {
 
   return {
     ...base,
+    xAxis: props.backdrop
+      ? [base.xAxis, { ...base.xAxis, show: false, axisPointer: { type: 'none' } }]
+      : base.xAxis,
     yAxis: props.percentAxis
       ? { ...base.yAxis, axisLabel: { ...base.yAxis.axisLabel, formatter: (v: number) => `${v}%` } }
       : base.yAxis,
@@ -159,10 +194,11 @@ const option = computed(() => {
       show:
         props.bars.length > 1 ||
         Boolean(props.line) ||
+        Boolean(props.backdrop) ||
         Boolean(ghostValues.value) ||
         Boolean(trendValues.value),
     },
-    series: [...ghostSeries, ...barSeries, ...lineSeries, ...trendSeries],
+    series: [...backdropSeries, ...ghostSeries, ...barSeries, ...lineSeries, ...trendSeries],
   };
 });
 

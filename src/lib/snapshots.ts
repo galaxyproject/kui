@@ -5,8 +5,15 @@ const modules = import.meta.glob<{ default: Snapshot }>('../../data/snapshots/*.
   eager: true,
 });
 
+// Local builds can add private development data (fetch-data.mjs --gxrdb);
+// that directory is not committed, so deployed builds never see it.
+const localModules = import.meta.glob<{ default: Snapshot }>(
+  '../../data/snapshots-local/*.json',
+  { eager: true },
+);
+
 const byServer = new Map<string, Snapshot>();
-for (const [path, module] of Object.entries(modules)) {
+for (const [path, module] of [...Object.entries(modules), ...Object.entries(localModules)]) {
   if (path.endsWith('index.json')) continue;
   const snapshot = module.default;
   byServer.set(snapshot.server, snapshot);

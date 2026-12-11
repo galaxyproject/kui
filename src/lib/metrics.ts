@@ -19,9 +19,10 @@ export type MetricKey =
   | 'total_datasets'
   | 'total_workflows'
   | 'total_workflow_invocations'
-  | 'tool_installs';
+  | 'tool_installs'
+  | 'allocated_core_hours';
 
-const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage'> = {
+const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute'> = {
   total_registered: 'users',
   new_registrations: 'users',
   engaged: 'users',
@@ -38,6 +39,7 @@ const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage'> = {
   total_workflows: 'usage',
   total_workflow_invocations: 'usage',
   tool_installs: 'usage',
+  allocated_core_hours: 'compute',
 };
 
 export function valueAt(record: MonthRecord, key: MetricKey): number | null {

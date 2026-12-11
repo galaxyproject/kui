@@ -29,11 +29,16 @@ export const usageMetricsSchema = z.object({
   tool_installs: count,
 });
 
+export const computeMetricsSchema = z.object({
+  allocated_core_hours: z.number().nonnegative().nullable(),
+});
+
 export const monthRecordSchema = z.object({
   month: monthKey,
   users: userMetricsSchema.nullable(),
   jobs: jobMetricsSchema.nullable(),
   usage: usageMetricsSchema.nullable(),
+  compute: computeMetricsSchema.nullable().optional(),
 });
 
 export const snapshotSchema = z.object({

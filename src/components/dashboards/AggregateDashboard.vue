@@ -15,7 +15,7 @@ import {
   unifiedMonths,
   type AggregateInput,
 } from '../../lib/aggregate';
-import type { MetricKey } from '../../lib/metrics';
+import { hasData, recordsAt, type MetricKey } from '../../lib/metrics';
 
 const props = defineProps<{ inputs: AggregateInput[] }>();
 
@@ -53,6 +53,22 @@ const stacked = computed(() => ({
   engaged: seriesByServer(props.inputs, months.value, 'engaged'),
   total_jobs: seriesByServer(props.inputs, months.value, 'total_jobs'),
 }));
+
+// Only sites that contribute gxrdb job facts have compute; the rest are named
+// rather than counted as zero.
+const computeReporting = computed(() =>
+  props.inputs.filter(({ snapshot }) =>
+    hasData(recordsAt(snapshot.months, months.value), 'allocated_core_hours'),
+  ),
+);
+const computeMissing = computed(() =>
+  props.inputs
+    .filter((input) => !computeReporting.value.includes(input))
+    .map(({ server }) => server.shortName),
+);
+const coreHours = computed(() =>
+  seriesByServer(computeReporting.value, months.value, 'allocated_core_hours'),
+);
 
 const engagedShare = computed(() =>
   ratioSeriesByServer(props.inputs, months.value, 'engaged_day_plus', 'engaged'),
@@ -123,6 +139,18 @@ function yearOverYear(key: MetricKey) {
           <StackedBarChart :months="months" :bars="bars(stacked.total_jobs)" />
         </ChartCard>
       </div>
+    </section>
+
+    <section v-if="computeReporting.length">
+      <h2 class="section-heading">Allocated compute</h2>
+      <p class="mb-4 text-sm text-galaxy-muted">
+        Reporting: {{ computeReporting.map(({ server }) => server.shortName).join(', ') }}<template
+          v-if="computeMissing.length"
+        >; no data yet: {{ computeMissing.join(', ') }}</template>.
+      </p>
+      <ChartCard title="Allocated core-hours" subtitle="runtime × allocated cores, by job creation month">
+        <StackedBarChart :months="months" :bars="bars(coreHours)" />
+      </ChartCard>
     </section>
 
     <section>
