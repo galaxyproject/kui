@@ -415,6 +415,10 @@
           "type": "string",
           "format": "int64"
         },
+        "activityFloor": {
+          "type": "string",
+          "format": "date-time"
+        },
         "reexportStart": {
           "type": "string",
           "format": "int64"

@@ -93,6 +93,28 @@ function familySQL(t) {
     END IF;`;
   return sql;
 }
+// Activity facts cover jobs up to the activity range's end; job facts cover
+// the jobs after it. A month is complete once users, activity and jobs are
+// fully collected, from the activity floor's month to the month before the
+// source cutoff.
+function engagementSQL(t) {
+  return `
+    DELETE FROM ${t('monthly_engagement')} WHERE ${scope()};
+    INSERT INTO ${t('monthly_engagement')} (server_id,source_epoch,activity_month,engaged,engaged_new,status,revision_id)
+    WITH days AS (
+      SELECT user_id,activity_date AS day FROM ${t('fact_user_activity')} WHERE ${scope()} AND activity_date IS NOT NULL AND imported IS NOT TRUE
+      UNION ALL
+      SELECT user_id,DATE(create_time) FROM ${t('fact_jobs')}
+      WHERE ${scope()} AND created_month>='1970-01-01' AND user_id IS NOT NULL AND create_time IS NOT NULL AND imported IS NOT TRUE
+        AND job_id>IFNULL(@activity_end,-1)
+    ), accounts AS (SELECT DISTINCT user_id,DATE_TRUNC(day,MONTH) AS month FROM days)
+    SELECT @server,@epoch,a.month,COUNT(*),COUNTIF(DATE_TRUNC(DATE(u.create_time),MONTH)=a.month),
+      IF(@engagement_collected AND a.month>=DATE_TRUNC(DATE(TIMESTAMP(@activity_floor)),MONTH)
+        AND a.month<DATE_TRUNC(DATE(TIMESTAMP(@cutoff)),MONTH),'complete','collecting'),
+      @revision
+    FROM accounts a LEFT JOIN ${t('fact_users')} u ON ${scope('u')} AND u.user_id=a.user_id
+    GROUP BY a.month;`;
+}
 export function rebuildSQL(c, progress = null) {
   const t = id => tableName(c,c.centralDataset,id);
   const jobFields = contract.components.jobs.fields.map(f => f.name);
@@ -189,6 +211,7 @@ export function rebuildSQL(c, progress = null) {
       INSERT INTO ${t('fact_jobs')} (${factFields}) SELECT ${factFields} FROM replacement WHERE created_month IS NULL;
     END IF;
     ${familySQL(t)}
+    ${progress ? engagementSQL(t) : ''}
     INSERT INTO ${t('applied_bundles')} SELECT bundle_id,server_id,source_epoch,@revision,CURRENT_TIMESTAMP() FROM todo;
   END IF;
   ${progress ? progressSQL(c) : ''}
@@ -204,6 +227,10 @@ export async function rebuildFacts(c,budget,options={}) {
   if (options.progress) {
     Object.assign(params,{progress:JSON.stringify(options.progress),floor:options.progress.floor,collected:options.progress.collected});
     Object.assign(types,{progress:'STRING',floor:'STRING',collected:'BOOL'});
+    const {users,activity}=options.progress;
+    Object.assign(params,{activity_end:activity?.target??null,activity_floor:activity?.floor??null,cutoff:options.progress.cutoff,
+      engagement_collected:Boolean(options.progress.collected&&users?.complete&&activity?.complete&&activity.floor)});
+    Object.assign(types,{activity_end:'INT64',activity_floor:'STRING',cutoff:'STRING',engagement_collected:'BOOL'});
   }
   const rows=await budget.query(rebuildSQL(c,options.progress),params,types,{timeoutMs:rebuildTimeoutMs});
   return {revision,applied:rows[0]?.applied};

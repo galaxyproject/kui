@@ -83,6 +83,14 @@ export function definitions(contract) {
     field('unknown_size_count', 'INTEGER', true), field('fallback_size_count', 'INTEGER', true), field('scope_exception_count', 'INTEGER', true),
     field('definition_version', 'STRING', true), field('bundle_id', 'STRING', true), field('revision_id', 'STRING', true),
   ] }, clustering: { fields: ['server_id', 'source_epoch'] } };
+  // Distinct accounts that created a job in the month (any state), and those
+  // registered that month. Imported jobs keep their original creation time and
+  // would count an import as activity months earlier, so they are left out.
+  out.tables['central.monthly_engagement'] = { schema: { fields: [
+    field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('activity_month', 'DATE', true),
+    field('engaged', 'INTEGER', true), field('engaged_new', 'INTEGER', true), field('status', 'STRING', true),
+    field('revision_id', 'STRING', true),
+  ] }, clustering: { fields: ['server_id', 'source_epoch'] } };
   const factKeys = { users: 'user_id', job_states: 'job_id', failure_evidence: 'job_id', job_datasets: 'job_id',
     dataset_features: 'dataset_instance_id', dataset_numeric_features: 'dataset_instance_id' };
   for (const [name, key] of Object.entries(factKeys)) {

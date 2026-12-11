@@ -20,9 +20,11 @@ export type MetricKey =
   | 'total_workflows'
   | 'total_workflow_invocations'
   | 'tool_installs'
-  | 'allocated_core_hours';
+  | 'allocated_core_hours'
+  | 'engaged_new'
+  | 'engaged_returning';
 
-const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute'> = {
+const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'engagement'> = {
   total_registered: 'users',
   new_registrations: 'users',
   engaged: 'users',
@@ -40,6 +42,8 @@ const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute'> = {
   total_workflow_invocations: 'usage',
   tool_installs: 'usage',
   allocated_core_hours: 'compute',
+  engaged_new: 'engagement',
+  engaged_returning: 'engagement',
 };
 
 export function valueAt(record: MonthRecord, key: MetricKey): number | null {
@@ -161,6 +165,22 @@ export function jobShare(months: MonthRecord[]): JobShare[] {
       month: record.month,
       returningUsers: ((total - byNew) / total) * 100,
       newUsers: (byNew / total) * 100,
+    };
+  });
+}
+
+/** Share of each month's engaged accounts that registered that month. */
+export function engagedShare(months: MonthRecord[]): JobShare[] {
+  return months.map((record) => {
+    const fresh = valueAt(record, 'engaged_new');
+    const returning = valueAt(record, 'engaged_returning');
+    if (fresh === null || returning === null || fresh + returning === 0) {
+      return { month: record.month, returningUsers: null, newUsers: null };
+    }
+    return {
+      month: record.month,
+      returningUsers: (returning / (fresh + returning)) * 100,
+      newUsers: (fresh / (fresh + returning)) * 100,
     };
   });
 }

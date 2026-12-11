@@ -25,6 +25,7 @@ import {
   average,
   deltaByMonth,
   hasData,
+  engagedShare,
   jobShare,
   latest,
   latestInSeries,
@@ -147,6 +148,25 @@ function averageChange(key: MetricKey) {
 // Not a cumulative counter but a point-in-time inventory, so it keeps its
 // absolute value rather than becoming a delta.
 const toolsInstalled = computed(() => latest(rows.value, 'tool_installs'));
+
+const hasEngagement = has('engaged_new');
+const engagedNewAverage = computed(() => average(series(rows.value, 'engaged_new')));
+const engagedTotalAverage = computed(() =>
+  average(
+    rows.value.map((record) => {
+      const fresh = record.engagement?.engaged_new;
+      const returning = record.engagement?.engaged_returning;
+      return fresh == null || returning == null ? null : fresh + returning;
+    }),
+  ),
+);
+const engagedShareBars = computed(() => {
+  const split = engagedShare(rows.value);
+  return [
+    { name: '% returning accounts', values: split.map((entry) => entry.returningUsers), color: '#a8c8e8' },
+    { name: '% new accounts', values: split.map((entry) => entry.newUsers), color: GALAXY_PRIMARY },
+  ];
+});
 
 const share = computed(() => jobShare(rows.value));
 const shareBars = computed(() => [
@@ -287,6 +307,25 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
             :value="newEngagedDayPlusAverage"
             :max="avgNewRegistrations"
             caption="of new registrations"
+          />
+        </div>
+      </div>
+
+      <div v-if="hasEngagement" class="mt-6 grid gap-6 lg:grid-cols-3">
+        <ChartCard
+          class="lg:col-span-2"
+          title="Share of engaged users: new vs returning"
+          subtitle="new = registered that month; imported jobs not counted"
+        >
+          <PercentBarChart :months="months" :bars="engagedShareBars" />
+        </ChartCard>
+        <div class="grid content-start gap-6">
+          <GaugeCard
+            label="Avg new engaged users"
+            :value="engagedNewAverage"
+            :max="engagedTotalAverage"
+            caption="of engaged users"
+            :secondary="{ label: 'of new registrations', max: avgNewRegistrations }"
           />
         </div>
       </div>

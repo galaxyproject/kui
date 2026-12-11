@@ -202,7 +202,8 @@ class Monthly:
         if current.get('usersHigh'):
             context['usersTarget'] = current['usersHigh']
         if 'activityStart' in lifecycle:
-            context.update(activityStart=lifecycle['activityStart'], activityEnd=lifecycle['activityEnd'])
+            context.update(activityStart=lifecycle['activityStart'], activityEnd=lifecycle['activityEnd'],
+                           activityFloor=self.policy['activityFloor'])
         context['componentsCollected'] = lifecycle.get('componentsCollected', list(REQUIRED_JOB_COMPONENTS))
         if 'reexportStart' in lifecycle:
             context.update({key: lifecycle[key] for key in ('reexportStart', 'reexportEnd', 'reexportComponents')})

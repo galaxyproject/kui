@@ -282,6 +282,7 @@ class FamilyQueues(LifecycleCase):
         self.assertEqual(family[('users','0','2')]['components'],['users'])
         self.assertEqual(family[('job_activity','0','2')]['maxRows'],2000000)
         self.assertEqual(family[('job_activity','0','2')]['collection']['activityEnd'],'4')
+        self.assertEqual(family[('job_activity','0','2')]['collection']['activityFloor'],'2016-01-01T00:00:00Z')
         pending_before=list(self.c.state['pendingJobs'])
         self.api.accept();self.run_families()
         lifecycle=self.c.state['lifecycle']

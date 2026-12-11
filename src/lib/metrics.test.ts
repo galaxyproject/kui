@@ -4,6 +4,7 @@ import {
   averageRatio,
   deltaByMonth,
   deltaSeries,
+  engagedShare,
   hasData,
   jobShare,
   latest,
@@ -96,6 +97,20 @@ describe('averageRatio', () => {
     // avg errored = 100, avg month_jobs = 1500 → 6.67%, whereas the mean of the
     // monthly rates (10% and 5%) would be 7.5%.
     expect(averageRatio(fixture, 'errored', 'month_jobs')).toBeCloseTo(6.667, 3);
+  });
+});
+
+describe('engagedShare', () => {
+  it('splits engaged accounts into new and returning and keeps gaps', () => {
+    const records: MonthRecord[] = [
+      { ...month('2026-01', null), engagement: { engaged_new: 25, engaged_returning: 75 } },
+      { ...month('2026-02', null), engagement: null },
+      { ...month('2026-03', null), engagement: { engaged_new: 0, engaged_returning: 0 } },
+    ];
+    const [first, gap, empty] = engagedShare(records);
+    expect([first.newUsers, first.returningUsers]).toEqual([25, 75]);
+    expect(gap.newUsers).toBeNull();
+    expect(empty.newUsers).toBeNull();
   });
 });
 

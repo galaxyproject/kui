@@ -4,7 +4,8 @@
 //
 // Usage: node scripts/fetch-data.mjs [--server <id>] [--dry-run] [--gxrdb <config>]
 //
-// --gxrdb adds allocated compute, top tools and stored data from a private gxrdb dataset (for example
+// --gxrdb adds allocated compute, new and returning engaged users, top tools
+// and stored data from a private gxrdb dataset (for example
 // gxrdb/dev.json) and writes to data/snapshots-local/, which is not committed
 // and which the site prefers over data/snapshots/ when present.
 
@@ -102,6 +103,24 @@ async function fetchCompute(bq, gxrdb) {
   );
 }
 
+async function fetchEngagement(bq, gxrdb) {
+  const [rows] = await bq.query({
+    query: `
+      SELECT activity_month AS month, engaged_new, engaged - engaged_new AS engaged_returning
+      FROM \`${gxrdb.projectId}.${gxrdb.centralDataset}.monthly_engagement\`
+      WHERE server_id = @server AND source_epoch = @epoch AND status = 'complete'
+      ORDER BY month`,
+    location: gxrdb.location,
+    params: { server: gxrdb.serverId, epoch: gxrdb.sourceEpoch },
+  });
+  return new Map(
+    rows.map((row) => [
+      monthKey(row.month),
+      { engaged_new: toNumber(row.engaged_new), engaged_returning: toNumber(row.engaged_returning) },
+    ]),
+  );
+}
+
 async function fetchStorage(bq, gxrdb) {
   const table = (name) => `\`${gxrdb.projectId}.${gxrdb.centralDataset}.${name}\``;
   const [rows] = await bq.query({
@@ -193,9 +212,15 @@ function allMonthsBetween(first, last) {
   return months;
 }
 
-function mergeIntoMonths(tableRows, compute = null) {
+// `families` maps each gxrdb family (compute, engagement) to its rows by month.
+function mergeIntoMonths(tableRows, families = {}) {
   const byMonth = new Map();
-  const empty = () => ({ users: null, jobs: null, usage: null, ...(compute ? { compute: null } : {}) });
+  const empty = () => ({
+    users: null,
+    jobs: null,
+    usage: null,
+    ...Object.fromEntries(Object.keys(families).map((name) => [name, null])),
+  });
   for (const [kind, rows] of Object.entries(tableRows)) {
     for (const row of rows) {
       const key = monthKey(row.month);
@@ -205,9 +230,11 @@ function mergeIntoMonths(tableRows, compute = null) {
       byMonth.get(key)[kind] = metrics;
     }
   }
-  for (const [key, metrics] of compute ?? []) {
-    if (!byMonth.has(key)) byMonth.set(key, empty());
-    byMonth.get(key).compute = metrics;
+  for (const [name, rows] of Object.entries(families)) {
+    for (const [key, metrics] of rows) {
+      if (!byMonth.has(key)) byMonth.set(key, empty());
+      byMonth.get(key)[name] = metrics;
+    }
   }
   if (byMonth.size === 0) return [];
 
@@ -255,13 +282,15 @@ async function main() {
       }
     }
 
-    let compute = null;
+    const families = {};
     let tools = null;
     let storage = null;
     if (gxrdb?.serverId === server.id) {
       try {
-        compute = await fetchCompute(bq, gxrdb);
-        console.log(`  ${server.id}: gxrdb compute → ${compute.size} months`);
+        families.compute = await fetchCompute(bq, gxrdb);
+        console.log(`  ${server.id}: gxrdb compute → ${families.compute.size} months`);
+        families.engagement = await fetchEngagement(bq, gxrdb);
+        console.log(`  ${server.id}: gxrdb engagement → ${families.engagement.size} complete months`);
         tools = await fetchTools(bq, gxrdb);
         console.log(`  ${server.id}: gxrdb tools → ${tools.entries.length} candidates`);
         storage = await fetchStorage(bq, gxrdb);
@@ -271,7 +300,7 @@ async function main() {
       }
     }
 
-    const months = mergeIntoMonths(tableRows, compute);
+    const months = mergeIntoMonths(tableRows, families);
     const snapshot = { schemaVersion: 1, server: server.id, generatedAt, months, ...(tools ? { tools } : {}), ...(storage ? { storage } : {}) };
 
     indexEntries.push({

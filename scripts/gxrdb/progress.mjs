@@ -15,8 +15,15 @@ export function collectionProgress(manifests) {
   const selections=queue=>rows.filter(m=>m.collection.queue===queue).map(m=>[m.selection.lowExclusive,m.selection.highInclusive]);
   const discovery=through(context.discoveryBase,selections('discovery'));
   const backfill=through(context.backfillStart,selections('backfill'));
+  // The activity range is fixed once set, so the newest context that has it
+  // will do; the users target belongs to the current cycle only.
+  const newest=key=>rows.map(m=>m.collection[key]).filter(Boolean).at(-1);
+  const family=(start,target,queue)=>start&&target?{through:through(start,selections(queue)),target,complete:BigInt(through(start,selections(queue)))>=BigInt(target)}:null;
+  const activity=family(newest('activityStart'),newest('activityEnd'),'activity');
   return {floor:context.floor,cycle:context.cycle,cutoff:context.cutoff,
     discovery:{through:discovery,target:context.target},backfill:{through:backfill,target:context.backfillEnd},
+    users:family(context.usersTarget&&'0',context.usersTarget,'users'),
+    activity:activity&&{...activity,floor:newest('activityFloor')??null},
     collected:BigInt(discovery)>=BigInt(context.target)&&BigInt(backfill)>=BigInt(context.backfillEnd)};
 }
 export async function readProgress(c,budget) {

@@ -33,12 +33,18 @@ export const computeMetricsSchema = z.object({
   allocated_core_hours: z.number().nonnegative().nullable(),
 });
 
+export const engagementMetricsSchema = z.object({
+  engaged_new: z.number().int().nonnegative().nullable(),
+  engaged_returning: z.number().int().nonnegative().nullable(),
+});
+
 export const monthRecordSchema = z.object({
   month: monthKey,
   users: userMetricsSchema.nullable(),
   jobs: jobMetricsSchema.nullable(),
   usage: usageMetricsSchema.nullable(),
   compute: computeMetricsSchema.nullable().optional(),
+  engagement: engagementMetricsSchema.nullable().optional(),
 });
 
 export const toolCountsSchema = z

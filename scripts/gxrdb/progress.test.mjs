@@ -11,4 +11,17 @@ test('accepted ranges preserve gaps, overlap and exact INT64 IDs in collection p
  rows.push(manifest('backfill','9007199254740990','9007199254740994'));
  assert.deepEqual(collectionProgress(rows),complete);
 });
+test('users and activity progress follow their own accepted ranges',()=>{
+ const family=(queue,low,high,extra)=>({collection:{...context,queue,...extra},selection:{lowExclusive:low,highInclusive:high}});
+ assert.equal(collectionProgress([manifest('backfill','1','2')]).users,null);
+ const rows=[family('users','0','5',{usersTarget:'8'}),family('activity','10','20',{usersTarget:'8',activityStart:'10',activityEnd:'30'})];
+ const partial=collectionProgress(rows);
+ assert.deepEqual([partial.users,partial.activity],[{through:'5',target:'8',complete:false},{through:'20',target:'30',complete:false,floor:null}]);
+ rows.push(family('users','5','8',{usersTarget:'8'}),family('activity','20','30',{usersTarget:'8',activityStart:'10',activityEnd:'30',activityFloor:'2016-01-01T00:00:00Z'}));
+ const complete=collectionProgress(rows);
+ assert.equal(complete.users.complete&&complete.activity.complete,true);
+ assert.equal(complete.activity.floor,'2016-01-01T00:00:00Z');
+ rows.push({collection:{...context,queue:'discovery',cycle:'2026-12'},selection:{lowExclusive:'1',highInclusive:'2'}});
+ assert.equal(collectionProgress(rows).users,null);
+});
 test('manual corrections do not invent automatic collection coverage',()=>assert.equal(collectionProgress([{selection:{}}]),null));

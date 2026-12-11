@@ -223,6 +223,18 @@ bundle that requested the component, including an empty set) and
 `fact_user_activity` (newest bundle per activity range, summed per user, day and
 `imported` flag; overlapping ranges abort the rebuild).
 
+`monthly_engagement` counts, per UTC month, the distinct accounts that created
+a job (any state) and those among them registered that month. Activity facts
+supply jobs up to the activity range's end and job facts the jobs after it.
+Imported jobs are left out: they keep the original server's creation time, so
+an import would count as activity months earlier. On usegalaxy.org in 2026 this
+matches legacy `engaged` exactly in seven of eleven months and within seven
+accounts otherwise. A month is `complete` only once users, activity and job
+collection are all caught up, from the activity floor's month (sent with each
+activity bundle as `activityFloor`) to the month before the source cutoff, and
+users are complete for the current cycle's target. The dashboard reads complete
+months only; the table is rebuilt whenever a processing run applies bundles.
+
 `monthly_storage` keeps the newest storage observation of each calendar month:
 known bytes, counted datasets, datasets with no recorded size, size fallbacks
 and scope exceptions. The figure is data held by Galaxy, not disk in use: it
@@ -251,6 +263,8 @@ the recorded cutoff, and writes to `data/snapshots-local/`. That directory is no
 prefer it over `data/snapshots/`, so deployed builds never include development
 data.
 
+It adds complete `monthly_engagement` months as new and returning engaged
+accounts, shown as a share chart and an average beside the engaged users.
 It also adds every `monthly_storage` observation. Each stands for the month
 before the one it was taken in, because the monthly collection that takes it
 completes that month. The server page shows the newest level standing for a

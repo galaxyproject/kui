@@ -120,7 +120,7 @@ test('job sizes come from the links bundle and numeric counts only from bundles 
 test('storage bundles carry exactly one observation and rebuild the monthly level',()=>{
   const storage=()=>{const e=example({entity:'storage',mode:'observation'},['storage']);e.m.components[0].rows=1;e.m.components[0].parts[0].rows=1;return e;};
   const sql=acceptanceSQL(validate(storage()),c);
-  const monthly=storage();monthly.m.collection={queue:'storage',cycle:'2026-12',cutoff:'2026-12-01T00:00:00Z',target:'10',floor:'2026-01-01T00:00:00Z',discoveryBase:'10',backfillStart:'0',backfillEnd:'10'};
+  const monthly=storage();monthly.m.collection={queue:'storage',cycle:'2026-12',cutoff:'2026-12-01T00:00:00Z',target:'10',floor:'2026-01-01T00:00:00Z',discoveryBase:'10',backfillStart:'0',backfillEnd:'10',activityStart:'0',activityEnd:'10',activityFloor:'2016-01-01T00:00:00Z'};
   validate(monthly);
   assert.match(sql,/ASSERT \(SELECT COUNT\(\*\) FROM stage_storage\)=1/);
   assert.doesNotMatch(sql,/@low|@ids/);
@@ -131,4 +131,13 @@ test('storage bundles carry exactly one observation and rebuild the monthly leve
   const rebuild=rebuildSQL(c);
   assert.match(rebuild,/JSON_VALUE\(x\.manifest_json,'\$\.selection\.entity'\)='storage'\) THEN\s+DELETE FROM `[^`]+\.monthly_storage` WHERE server_id=@server AND source_epoch=@epoch;/);
   assert.match(rebuild,/PARTITION BY DATE_TRUNC\(DATE\(observation_time\),MONTH\) ORDER BY observation_time DESC,observation_generation DESC/);
+});
+
+test('engagement combines activity and job facts at the activity end and needs both families collected',()=>{
+  assert.doesNotMatch(rebuildSQL(c),/monthly_engagement/);
+  const sql=rebuildSQL(c,{cutoff:'2026-12-01T00:00:00Z'});
+  assert.match(sql,/DELETE FROM `[^`]+\.monthly_engagement` WHERE server_id=@server AND source_epoch=@epoch;/);
+  assert.match(sql,/fact_user_activity` WHERE [^)]*imported IS NOT TRUE/);
+  assert.match(sql,/fact_jobs`\s+WHERE [^)]*imported IS NOT TRUE\s+AND job_id>IFNULL\(@activity_end,-1\)/);
+  assert.match(sql,/IF\(@engagement_collected AND a\.month>=DATE_TRUNC\(DATE\(TIMESTAMP\(@activity_floor\)\),MONTH\)\s+AND a\.month<DATE_TRUNC\(DATE\(TIMESTAMP\(@cutoff\)\),MONTH\),'complete','collecting'\)/);
 });

@@ -26,6 +26,13 @@ export interface UsageMetrics {
 /** Allocated compute from gxrdb job facts, by UTC job-creation month: runtime
  *  times allocated cores of finished jobs that were neither copied nor imported
  *  and report both values. */
+/** Accounts that created a job in the month (imported jobs aside), split by
+ *  whether the account registered that month. */
+export interface EngagementMetrics {
+  engaged_new: number | null;
+  engaged_returning: number | null;
+}
+
 export interface ComputeMetrics {
   allocated_core_hours: number | null;
 }
@@ -39,6 +46,8 @@ export interface MonthRecord {
   usage: UsageMetrics | null;
   /** Absent from snapshots built without gxrdb data. */
   compute?: ComputeMetrics | null;
+  /** Absent from snapshots built without gxrdb data. */
+  engagement?: EngagementMetrics | null;
 }
 
 /** Monthly jobs and allocated core-hours per tool, versions combined, for the
