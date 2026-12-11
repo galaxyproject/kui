@@ -4,7 +4,7 @@
 //
 // Usage: node scripts/fetch-data.mjs [--server <id>] [--dry-run] [--gxrdb <config>]
 //
-// --gxrdb adds allocated compute from a private gxrdb dataset (for example
+// --gxrdb adds allocated compute, top tools and stored data from a private gxrdb dataset (for example
 // gxrdb/dev.json) and writes to data/snapshots-local/, which is not committed
 // and which the site prefers over data/snapshots/ when present.
 
@@ -100,6 +100,26 @@ async function fetchCompute(bq, gxrdb) {
       },
     ]),
   );
+}
+
+async function fetchStorage(bq, gxrdb) {
+  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.centralDataset}.${name}\``;
+  const [rows] = await bq.query({
+    query: `
+      SELECT FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', observation_time) AS observed_at,
+        CAST(known_bytes AS STRING) AS known_bytes, included_dataset_count, unknown_size_count
+      FROM ${table('monthly_storage')}
+      WHERE server_id = @server AND source_epoch = @epoch
+      ORDER BY observation_time`,
+    location: gxrdb.location,
+    params: { server: gxrdb.serverId, epoch: gxrdb.sourceEpoch },
+  });
+  return rows.map((row) => ({
+    observed_at: row.observed_at,
+    known_bytes: toNumber(row.known_bytes),
+    included_dataset_count: toNumber(row.included_dataset_count),
+    unknown_size_count: toNumber(row.unknown_size_count),
+  }));
 }
 
 // Galaxy's own upload, conversion, metadata and collection-operation tools
@@ -237,19 +257,22 @@ async function main() {
 
     let compute = null;
     let tools = null;
+    let storage = null;
     if (gxrdb?.serverId === server.id) {
       try {
         compute = await fetchCompute(bq, gxrdb);
         console.log(`  ${server.id}: gxrdb compute → ${compute.size} months`);
         tools = await fetchTools(bq, gxrdb);
         console.log(`  ${server.id}: gxrdb tools → ${tools.entries.length} candidates`);
+        storage = await fetchStorage(bq, gxrdb);
+        console.log(`  ${server.id}: gxrdb storage → ${storage.length} observations`);
       } catch (error) {
         failures.push(`${server.id}/gxrdb: ${error.message}`);
       }
     }
 
     const months = mergeIntoMonths(tableRows, compute);
-    const snapshot = { schemaVersion: 1, server: server.id, generatedAt, months, ...(tools ? { tools } : {}) };
+    const snapshot = { schemaVersion: 1, server: server.id, generatedAt, months, ...(tools ? { tools } : {}), ...(storage ? { storage } : {}) };
 
     indexEntries.push({
       server: server.id,

@@ -61,12 +61,26 @@ export const toolCountsSchema = z
     'tool values must align with tool months',
   );
 
+export const storageObservationSchema = z.object({
+  observed_at: z.iso.datetime(),
+  known_bytes: z.number().nonnegative().nullable(),
+  included_dataset_count: z.number().int().nonnegative(),
+  unknown_size_count: z.number().int().nonnegative(),
+});
+
 export const snapshotSchema = z.object({
   schemaVersion: z.literal(1),
   server: z.string().min(1),
   generatedAt: z.string(),
   months: z.array(monthRecordSchema),
   tools: toolCountsSchema.optional(),
+  storage: z
+    .array(storageObservationSchema)
+    .refine(
+      (observations) => observations.every((o, i) => i === 0 || o.observed_at > observations[i - 1].observed_at),
+      'storage observations must be in ascending time order',
+    )
+    .optional(),
 });
 
 export const snapshotIndexSchema = z.object({

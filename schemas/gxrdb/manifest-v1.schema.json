@@ -368,6 +368,7 @@
           "enum": [
             "discovery",
             "pending",
+            "storage",
             "backfill",
             "reexport",
             "users",

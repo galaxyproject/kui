@@ -19,6 +19,8 @@ const props = withDefaults(
     color?: string;
     size?: keyof typeof VALUE_SIZE;
     change?: { percent: number | null; label: string } | null;
+    /** Sparkline tooltip value format; plain integers by default. */
+    format?: (value: number) => string;
   }>(),
   { value: '', insets: null, caption: '', size: 'lg', change: null },
 );
@@ -41,6 +43,6 @@ const valueClass = computed(() => VALUE_SIZE[props.size]);
     <div v-else :class="['font-bold tabular-nums', valueClass]">{{ value }}</div>
     <div v-if="caption" class="text-xs text-galaxy-muted">{{ caption }}</div>
     <ChangeChip v-if="change" :percent="change.percent" :label="change.label" />
-    <Sparkline :months="months" :values="values" :color="color" />
+    <Sparkline :months="months" :values="values" :color="color" v-bind="format ? { format } : {}" />
   </div>
 </template>

@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import {
   Database,
   FolderClock,
+  HardDrive,
   PlayCircle,
   Workflow as WorkflowIcon,
   Wrench,
@@ -17,7 +18,8 @@ import SparkStatCard from '../cards/SparkStatCard.vue';
 import StatCard from '../cards/StatCard.vue';
 import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
-import { compact, integer, monthLabel, shiftMonth } from '../../lib/format';
+import { bytes, compact, dayLabel, integer, monthLabel, percent, shiftMonth } from '../../lib/format';
+import { storageForRange, storageSeries, unknownSizeShare } from '../../lib/storage';
 import { GALAXY_ACCENT, GALAXY_ALERT, GALAXY_DARK, GALAXY_PRIMARY } from '../../lib/echarts';
 import {
   average,
@@ -56,6 +58,14 @@ const toolSources = props.snapshot.tools ? [props.snapshot.tools] : [];
 const hasTools = computed(() =>
   toolSources.some((tools) => tools.months.some((m) => m >= range.value.from && m <= range.value.to)),
 );
+
+const storageObservations = props.snapshot.storage ?? [];
+const storage = computed(() => storageForRange(storageObservations, range.value.to));
+const storageCaption = computed(() => {
+  if (!storage.value) return '';
+  const unknown = unknownSizeShare(storage.value);
+  return `as of ${dayLabel(storage.value.observed_at)}` + (unknown ? ` · ${percent(unknown)} of datasets without a size` : '');
+});
 
 const totalRegistered = computed(() => latest(rows.value, 'total_registered'));
 const avgNewRegistrations = computed(() => average(series(rows.value, 'new_registrations')));
@@ -288,7 +298,7 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
         Service usage
         <span class="text-sm font-normal text-galaxy-muted">(created per month)</span>
       </h2>
-      <div class="grid gap-6 sm:grid-cols-2 xl:grid-cols-5">
+      <div :class="['grid gap-6 sm:grid-cols-2', storage ? 'lg:grid-cols-3 2xl:grid-cols-6' : 'xl:grid-cols-5']">
         <SparkStatCard
           v-for="card in growthCards"
           :key="card.key"
@@ -313,6 +323,19 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
           size="md"
         >
           <template #icon><Wrench class="h-4 w-4" /></template>
+        </SparkStatCard>
+        <SparkStatCard
+          v-if="storage"
+          label="Data held"
+          :value="bytes(storage.known_bytes)"
+          :caption="storageCaption"
+          :months="months"
+          :values="storageSeries(storageObservations, months)"
+          :format="bytes"
+          :color="GALAXY_PRIMARY"
+          size="md"
+        >
+          <template #icon><HardDrive class="h-4 w-4" /></template>
         </SparkStatCard>
       </div>
     </section>

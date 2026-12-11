@@ -54,6 +54,16 @@ export interface ToolCounts {
   entries: ToolEntry[];
 }
 
+/** The server's stored dataset bytes at one observation; the newest
+ *  observation of each calendar month is kept. */
+export interface StorageObservation {
+  observed_at: string; // ISO timestamp, UTC
+  /** Bytes of datasets with a recorded size; null when none has one. */
+  known_bytes: number | null;
+  included_dataset_count: number;
+  unknown_size_count: number;
+}
+
 export interface Snapshot {
   schemaVersion: number;
   server: string;
@@ -61,6 +71,8 @@ export interface Snapshot {
   months: MonthRecord[];
   /** Absent from snapshots built without gxrdb data. */
   tools?: ToolCounts;
+  /** Absent from snapshots built without gxrdb data; ascending by time. */
+  storage?: StorageObservation[];
 }
 
 export interface ServerEntry {

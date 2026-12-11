@@ -424,7 +424,7 @@ class Collector:
         request = json.loads((self.root/'requests'/(identity+'.json')).read_text())
         return {'selection': request['selection'], 'components': request.get('components', DEFAULT_COMPONENTS),
                 'queue': request.get('collection', {}).get('queue'),
-                'limits': {k: request[k] for k in ('maxRangeWidth', 'maxRows', 'maxRuntimeSeconds') if k in request}}
+                'limits': {k: request[k] for k in ('maxRangeWidth', 'maxRows', 'maxRuntimeSeconds', 'statementTimeoutMs') if k in request}}
 
     def recover_and_upload(self):
         # Apply receipts in generation order, so delayed older pending-job
@@ -446,6 +446,8 @@ class Collector:
                 source_request = {k: request[k] for k in ['timestampInterpretation','selection','maxRows','maxOutputBytes','maxRuntimeSeconds']}
                 source_request['maxRangeWidth'] = request.get('maxRangeWidth', self.c.get('maxRangeWidth', 50000))
                 source_request['components'] = request.get('components', DEFAULT_COMPONENTS)
+                if 'statementTimeoutMs' in request:
+                    source_request['statementTimeoutMs'] = request['statementTimeoutMs']
                 request_path = self.root/'requests'/(identity+'.source.json')
                 atomic(request_path, source_request)
                 if not source.exists():
@@ -524,7 +526,7 @@ class Collector:
         identity = str(uuid.uuid4())
         request = {k: self.c[k] for k in ['serverId','sourceEpoch','timestampInterpretation','maxRows','maxOutputBytes']}
         request.update(bundleId=identity, observationGeneration=str(generation), selection=selection, maxRuntimeSeconds=min(self.c['maxRuntimeSeconds'],600),
-            components=[name for name in JOB_COMPONENTS + ('users', 'user_activity') if name in (components or DEFAULT_COMPONENTS)])
+            components=[name for name in JOB_COMPONENTS + ('users', 'user_activity', 'storage') if name in (components or DEFAULT_COMPONENTS)])
         request.update(limits or {})
         if collection:
             request['collection'] = collection

@@ -57,11 +57,16 @@ class Source:
 
     def family(self, request, output):
         selection = request['selection']
-        low, high = int(selection['lowExclusive']), int(selection['highInclusive'])
-        if selection['entity'] == 'users':
+        self.requests.append(request)
+        if selection['entity'] == 'storage':
+            name, data = 'storage', [{'observation_time':self.now,'known_bytes':'1000','included_dataset_count':'3','unknown_size_count':'1',
+                'fallback_size_count':'0','scope_exception_count':'0','definition_version':'dataset-storage-v1'}]
+        elif selection['entity'] == 'users':
+            low, high = int(selection['lowExclusive']), int(selection['highInclusive'])
             name, data = 'users', [{'user_id':i,'create_time':u['create_time'],'update_time':'','deleted':'f','purged':'f','active':'t'}
                 for i,u in sorted(self.users.items(),key=lambda x:int(x[0])) if low<int(i)<=high]
         else:
+            low, high = int(selection['lowExclusive']), int(selection['highInclusive'])
             totals = {}
             for i,j in self.jobs.items():
                 if low<int(i)<=high and j.get('user_id'):
@@ -315,8 +320,29 @@ class FamilyQueues(LifecycleCase):
         with self.assertRaisesRegex(ValueError,'job_bundles_require_metrics'):
             self.restart().collector.collect({'entity':'jobs','mode':'id_list','ids':['2']},components=['jobs','job_states'])
 
+    def test_storage_is_observed_once_per_cycle(self):
+        self.config['monthly']['families']={'storage':True}
+        result=self.run_families()
+        self.assertEqual(result['queues']['storage'],{'submitted':1,'status':'awaiting_acceptance'})
+        request=next(r for r in self.source.requests if r['selection']['entity']=='storage')
+        self.assertEqual((request['components'],request['statementTimeoutMs'],request['maxRuntimeSeconds']),(['storage'],600000,900))
+        self.assertEqual(self.run_families()['queues']['storage'],{'submitted':0,'status':'awaiting_acceptance'})
+        self.api.accept();result=self.run_families()
+        self.assertEqual(result['queues']['storage'],{'submitted':0,'status':'complete'})
+        self.assertTrue(result['progress']['storageObserved'])
+        self.assertEqual(sum(r['selection']['entity']=='storage' for r in self.source.requests),1)
+        (self.root/'state.json').unlink()
+        self.c.lock.close();self.c=g.Collector(self.config,self.api);Monthly(self.c).restore()
+        self.assertTrue(self.c.state['lifecycle']['cycle']['storageObserved'])
+        self.api.accept()
+        self.source.now='2026-12-01T01:30:00Z'
+        bounds={'createdBefore':'2026-12-01T00:00:00Z','maxId':'4','floorId':'2','floor':'2026-01-01T00:00:00Z'}
+        result=self.restart().run(bounds,datetime.fromisoformat(self.source.now))
+        self.assertEqual(result['queues']['storage']['submitted'],1)
+
     def test_disabled_families_do_not_run(self):
         result=self.run_cycle()
+        self.assertEqual(result['queues']['storage'],{'submitted':0,'status':'disabled'})
         self.assertEqual(result['queues']['users'],{'submitted':0,'status':'disabled'})
         self.assertEqual(result['queues']['activity'],{'submitted':0,'status':'disabled'})
         self.assertNotIn('activityStart',self.c.state['lifecycle'])
@@ -373,7 +399,9 @@ class ManualSelection(LifecycleCase):
         self.assertEqual(monthly.selection_options({'entity':'users','mode':'id_range','lowExclusive':'0','highInclusive':'1'}),{'components':['users']})
         activity=monthly.selection_options({'entity':'job_activity','mode':'id_range','lowExclusive':'0','highInclusive':'7'})
         self.assertEqual((activity['components'],activity['limits']['maxRangeWidth']),(['user_activity'],7))
+        storage=monthly.selection_options({'entity':'storage','mode':'observation'})
+        self.assertEqual((storage['components'],storage['limits']['statementTimeoutMs']),(['storage'],600000))
         with self.assertRaisesRegex(ValueError,'unsupported_selection'):
-            monthly.selection_options({'entity':'storage','mode':'observation'})
+            monthly.selection_options({'entity':'datasets','mode':'observation'})
         self.c.collect({'entity':'jobs','mode':'id_list','ids':['2']},**monthly.selection_options({'entity':'jobs','mode':'id_list','ids':['2']}))
         self.assertEqual(self.source.requests[-1]['components'],['jobs','numeric_metrics','job_datasets','dataset_features'])

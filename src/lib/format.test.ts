@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { shiftMonth, signedPercent } from './format';
+import { bytes, dayLabel, shiftMonth, signedPercent } from './format';
+
+describe('bytes', () => {
+  it('uses binary units', () => {
+    expect(bytes(6180930438729778)).toBe('5.49 PiB');
+    expect(bytes(1024 ** 4 * 1.5)).toBe('1.50 TiB');
+    expect(bytes(512)).toBe('512 bytes');
+    expect(bytes(null)).toBe('—');
+  });
+});
+
+describe('dayLabel', () => {
+  it('reads the UTC date', () => {
+    expect(dayLabel('2026-12-11T19:34:26Z')).toBe('Dec 11, 2026');
+  });
+});
 
 describe('shiftMonth', () => {
   it('steps back a year', () => {

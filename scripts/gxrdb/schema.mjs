@@ -76,6 +76,13 @@ export function definitions(contract) {
     field('tool_id_raw', 'STRING'), field('job_count', 'INTEGER', true), field('allocation_jobs', 'INTEGER', true),
     field('allocated_core_hours', 'BIGNUMERIC'), field('revision_id', 'STRING', true),
   ] }, timePartitioning: { type: 'MONTH', field: 'created_month' }, clustering: { fields: ['server_id', 'source_epoch', 'tool_id_raw'] }, requirePartitionFilter: true };
+  // The newest observation in each calendar month stands for that month.
+  out.tables['central.monthly_storage'] = { schema: { fields: [
+    field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('observed_month', 'DATE', true),
+    field('observation_time', 'TIMESTAMP', true), field('known_bytes', 'INTEGER'), field('included_dataset_count', 'INTEGER', true),
+    field('unknown_size_count', 'INTEGER', true), field('fallback_size_count', 'INTEGER', true), field('scope_exception_count', 'INTEGER', true),
+    field('definition_version', 'STRING', true), field('bundle_id', 'STRING', true), field('revision_id', 'STRING', true),
+  ] }, clustering: { fields: ['server_id', 'source_epoch'] } };
   const factKeys = { users: 'user_id', job_states: 'job_id', failure_evidence: 'job_id', job_datasets: 'job_id',
     dataset_features: 'dataset_instance_id', dataset_numeric_features: 'dataset_instance_id' };
   for (const [name, key] of Object.entries(factKeys)) {

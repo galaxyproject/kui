@@ -10,8 +10,9 @@ const props = withDefaults(
     months: string[];
     values: Series;
     color?: string;
+    format?: (value: number) => string;
   }>(),
-  { color: GALAXY_DARK },
+  { color: GALAXY_DARK, format: (value: number) => value.toLocaleString('en-US') },
 );
 
 const option = computed(() => ({
@@ -26,7 +27,7 @@ const option = computed(() => ({
     textStyle: { color: GALAXY_DARK, fontSize: 11 },
     formatter: (params: { axisValue: string; value: number | null }[]) =>
       `${monthLabel(params[0].axisValue)}: <strong>${
-        params[0].value === null ? '—' : params[0].value.toLocaleString('en-US')
+        params[0].value === null ? '—' : props.format(params[0].value)
       }</strong>`,
   },
   series: [

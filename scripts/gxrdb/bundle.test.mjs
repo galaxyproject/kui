@@ -116,3 +116,19 @@ test('job sizes come from the links bundle and numeric counts only from bundles 
   assert.match(sql,/CREATE TEMP TABLE dataset_numeric_features_latest AS [\s\S]*?'dataset_numeric_features' IN UNNEST\(JSON_VALUE_ARRAY\(o\.manifest_json/);
   assert.match(sql,/DELETE FROM `[^`]+\.fact_dataset_numeric_features` f WHERE [^;]*dataset_numeric_features_keys/);
 });
+
+test('storage bundles carry exactly one observation and rebuild the monthly level',()=>{
+  const storage=()=>{const e=example({entity:'storage',mode:'observation'},['storage']);e.m.components[0].rows=1;e.m.components[0].parts[0].rows=1;return e;};
+  const sql=acceptanceSQL(validate(storage()),c);
+  const monthly=storage();monthly.m.collection={queue:'storage',cycle:'2026-12',cutoff:'2026-12-01T00:00:00Z',target:'10',floor:'2026-01-01T00:00:00Z',discoveryBase:'10',backfillStart:'0',backfillEnd:'10'};
+  validate(monthly);
+  assert.match(sql,/ASSERT \(SELECT COUNT\(\*\) FROM stage_storage\)=1/);
+  assert.doesNotMatch(sql,/@low|@ids/);
+  for (const change of [e=>{e.m.components[0].rows=0;e.m.components[0].parts[0].rows=0;},e=>{e.m.components[0].rows=2;e.m.components[0].parts[0].rows=2;},
+    e=>e.m.selection={entity:'storage',mode:'id_range',lowExclusive:'0',highInclusive:'1'},e=>e.m.selection={entity:'jobs',mode:'observation'}])
+  {const e=storage();change(e);assert.throws(()=>validate(e));}
+  assert.throws(()=>validate(example({entity:'storage',mode:'observation'},['storage','jobs'])));
+  const rebuild=rebuildSQL(c);
+  assert.match(rebuild,/JSON_VALUE\(x\.manifest_json,'\$\.selection\.entity'\)='storage'\) THEN\s+DELETE FROM `[^`]+\.monthly_storage` WHERE server_id=@server AND source_epoch=@epoch;/);
+  assert.match(rebuild,/PARTITION BY DATE_TRUNC\(DATE\(observation_time\),MONTH\) ORDER BY observation_time DESC,observation_generation DESC/);
+});

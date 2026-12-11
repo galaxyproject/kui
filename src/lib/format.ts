@@ -17,6 +17,26 @@ function trim(value: number): string {
   return value.toFixed(1).replace(/\.0$/, '');
 }
 
+const BINARY_UNITS = ['bytes', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'];
+
+/** Binary units, as operations dashboards report disk: 6.18e15 → '5.49 PiB'. */
+export function bytes(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  let scaled = value;
+  let unit = 0;
+  while (Math.abs(scaled) >= 1024 && unit < BINARY_UNITS.length - 1) {
+    scaled /= 1024;
+    unit += 1;
+  }
+  return unit === 0 ? `${Math.round(scaled)} bytes` : `${scaled.toFixed(2)} ${BINARY_UNITS[unit]}`;
+}
+
+/** An ISO timestamp's UTC calendar date: '2026-12-11T19:34:26Z' → 'Dec 11, 2026'. */
+export function dayLabel(timestamp: string): string {
+  const [year, month, day] = timestamp.slice(0, 10).split('-').map(Number);
+  return `${MONTH_NAMES[month - 1]} ${day}, ${year}`;
+}
+
 export function integer(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   return Math.round(value).toLocaleString('en-US');

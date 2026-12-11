@@ -5,11 +5,12 @@ import subprocess
 import time
 
 
-QUEUES = ('discovery', 'pending', 'backfill', 'reexport', 'users', 'activity')
-FAMILY_QUEUES = ('users', 'activity')
+QUEUES = ('discovery', 'pending', 'storage', 'backfill', 'reexport', 'users', 'activity')
+FAMILY_QUEUES = ('storage', 'users', 'activity')
 DEFAULT_BUDGETS = {
     'discovery': {'bundles': 16, 'seconds': 1800, 'queryBytes': 2147483648},
     'pending': {'bundles': 4, 'seconds': 600, 'queryBytes': 1073741824},
+    'storage': {'bundles': 1, 'seconds': 900, 'queryBytes': 1073741824},
     'backfill': {'bundles': 32, 'seconds': 3000, 'queryBytes': 2147483648},
     'reexport': {'bundles': 32, 'seconds': 3000, 'queryBytes': 2147483648},
     'users': {'bundles': 8, 'seconds': 600, 'queryBytes': 1073741824},
@@ -19,7 +20,8 @@ WATERMARKS = {'discovery': 'watermark', 'backfill': 'backfillWatermark', 'reexpo
               'users': 'usersWatermark', 'activity': 'activityWatermark'}
 JOB_COMPONENTS = ('jobs', 'numeric_metrics', 'job_states', 'failure_evidence', 'job_datasets', 'dataset_features', 'dataset_numeric_features')
 REQUIRED_JOB_COMPONENTS = ('jobs', 'numeric_metrics')
-LIMITS = {'activityRangeWidth': (500000, 1000000), 'activityMaxRows': (2000000, 5000000), 'activityMaxRuntimeSeconds': (1800, 3600)}
+LIMITS = {'activityRangeWidth': (500000, 1000000), 'activityMaxRows': (2000000, 5000000), 'activityMaxRuntimeSeconds': (1800, 3600),
+          'storageStatementTimeoutMs': (600000, 3600000), 'storageMaxRuntimeSeconds': (900, 3600)}
 
 
 def monthly_configuration(c):
@@ -102,6 +104,10 @@ def apply_observation(state, manifest, pending_rows):
             lifecycle.update(reexportStart=context['reexportStart'], reexportEnd=context['reexportEnd'],
                              reexportWatermark=context['reexportStart'], reexportComponents=context['reexportComponents'])
     selection = manifest['selection']
+    if selection['entity'] == 'storage':
+        if context and lifecycle['cycle']['month'] == context['cycle']:
+            lifecycle['cycle']['storageObserved'] = True
+        return
     if selection['entity'] != 'jobs':
         if context:
             advance(lifecycle, context['queue'], selection['lowExclusive'], selection['highInclusive'])
@@ -203,7 +209,7 @@ class Monthly:
         return context
 
     def selection_options(self, selection):
-        queue = {'jobs': 'backfill', 'users': 'users', 'job_activity': 'activity'}.get(selection.get('entity'))
+        queue = {'jobs': 'backfill', 'users': 'users', 'job_activity': 'activity', 'storage': 'storage'}.get(selection.get('entity'))
         if queue is None:
             raise ValueError('unsupported_selection')
         return self.request_options(queue)
@@ -211,6 +217,9 @@ class Monthly:
     def request_options(self, queue):
         if queue == 'users':
             return {'components': ['users']}
+        if queue == 'storage':
+            return {'components': ['storage'], 'limits': {'statementTimeoutMs': self.policy['storageStatementTimeoutMs'],
+                'maxRuntimeSeconds': min(self.collector.c['maxRuntimeSeconds'], self.policy['storageMaxRuntimeSeconds'])}}
         if queue == 'reexport':
             return {'components': self.collector.state['lifecycle']['reexportComponents']}
         if queue == 'activity':
@@ -236,6 +245,10 @@ class Monthly:
                     done.update(request['selection']['ids'])
             ids = [x for x in current['pendingIds'] if x not in done][:c.c['maxRows']]
             return {'entity':'jobs','mode':'id_list','ids':ids} if ids else None
+        if queue == 'storage':
+            # One whole-table observation per cycle; a bundle still awaiting
+            # acceptance from any cycle counts as this cycle's attempt.
+            return None if current.get('storageObserved') or waiting else {'entity':'storage','mode':'observation'}
         entity, width = 'jobs', c.c['maxRangeWidth']
         if queue == 'discovery':
             end = current['high']
@@ -369,4 +382,5 @@ class Monthly:
                 'reexportWatermark': lifecycle.get('reexportWatermark'), 'reexportEnd': lifecycle.get('reexportEnd'),
                 'usersWatermark': lifecycle.get('usersWatermark', '0'), 'usersTarget': lifecycle['cycle'].get('usersHigh'),
                 'activityWatermark': lifecycle.get('activityWatermark'), 'activityEnd': lifecycle.get('activityEnd'),
+                'storageObserved': lifecycle['cycle'].get('storageObserved', False),
                 'pendingByMonth': months}

@@ -15,8 +15,9 @@ export const ENTITIES = {
   jobs: { required: ['jobs', 'numeric_metrics'], optional: ['job_states', 'failure_evidence', 'job_datasets', 'dataset_features', 'dataset_numeric_features'], maxRangeWidth: 50000n },
   users: { required: ['users'], optional: [], maxRangeWidth: 50000n },
   job_activity: { required: ['user_activity'], optional: [], maxRangeWidth: 1000000n },
+  storage: { required: ['storage'], optional: [] },
 };
-const ROW_LIMITS = { jobs: 50000, users: 50000 };
+const ROW_LIMITS = { jobs: 50000, users: 50000, storage: 1 };
 export const sha256 = raw => createHash('sha256').update(raw).digest('hex');
 export class BundleError extends Error { constructor(code) { super(code); this.name = 'BundleError'; } }
 export function check(condition, code) { if (!condition) throw new BundleError(code); }
@@ -35,7 +36,9 @@ export function validateBundle(raw, transportRaw, c, envelope) {
   check(entity, 'unsupported_selection');
   if (m.selection.mode === 'id_range') {
     const lo = BigInt(m.selection.lowExclusive), hi = BigInt(m.selection.highInclusive);
-    check(hi >= lo && hi - lo <= entity.maxRangeWidth, 'unbounded_selection');
+    check(entity.maxRangeWidth && hi >= lo && hi - lo <= entity.maxRangeWidth, 'unbounded_selection');
+  } else if (m.selection.mode === 'observation') {
+    check(m.selection.entity === 'storage', 'unsupported_selection');
   } else {
     check(m.selection.mode === 'id_list' && m.selection.entity === 'jobs', 'unsupported_selection');
     check(m.selection.ids.length <= 50000, 'unbounded_selection');
@@ -56,6 +59,7 @@ export function validateBundle(raw, transportRaw, c, envelope) {
     const columns = [...contract.envelope, ...contract.components[component.name].fields].map(f => f.name);
     check(cap.components?.[component.name]?.schemaVersion === component.schemaVersion && cap.components?.[component.name]?.status === 'supported' && JSON.stringify(cap.components[component.name].columns) === JSON.stringify(columns), 'capability_columns');
     check(component.rows <= (ROW_LIMITS[component.name] ?? 5000000), 'row_budget');
+    check(component.name !== 'storage' || component.rows === 1, 'row_budget');
     let rows = 0;
     for (const [index, part] of component.parts.entries()) {
       check(part.partIndex === index && part.file === `${component.name}-${String(index).padStart(5, '0')}.jsonl.gz`, 'part_identity');

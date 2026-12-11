@@ -81,6 +81,15 @@ function familySQL(t) {
         SELECT @server,@epoch,r.user_id,r.activity_date,r.imported,SUM(r.job_count),@revision FROM ${t('retained_user_activity')} r
         JOIN activity_ranges USING(bundle_id) WHERE ${scope('r')}
         GROUP BY r.user_id,r.activity_date,r.imported;
+    END IF;
+    IF EXISTS(SELECT 1 FROM todo x WHERE ${entity('x', 'storage')}) THEN
+      DELETE FROM ${t('monthly_storage')} WHERE ${scope()};
+      INSERT INTO ${t('monthly_storage')} (server_id,source_epoch,observed_month,observation_time,known_bytes,included_dataset_count,
+          unknown_size_count,fallback_size_count,scope_exception_count,definition_version,bundle_id,revision_id)
+        SELECT @server,@epoch,DATE_TRUNC(DATE(observation_time),MONTH),observation_time,known_bytes,included_dataset_count,
+          unknown_size_count,fallback_size_count,scope_exception_count,definition_version,bundle_id,@revision
+        FROM ${t('retained_storage')} WHERE ${scope()}
+        QUALIFY ROW_NUMBER() OVER(PARTITION BY DATE_TRUNC(DATE(observation_time),MONTH) ORDER BY observation_time DESC,observation_generation DESC)=1;
     END IF;`;
   return sql;
 }

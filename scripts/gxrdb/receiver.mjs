@@ -5,6 +5,7 @@ export function selectionSQL(selection, column = 'job_id') {
   return selection.mode === 'id_range' ? `(${column} > @low AND ${column} <= @high)` : `${column} IN UNNEST(@ids)`;
 }
 export function selectionParameters(m) {
+  if (m.selection.mode === 'observation') return { params: {}, types: {} };
   return m.selection.mode === 'id_range' ? { params: { low: m.selection.lowExclusive, high: m.selection.highInclusive }, types: { low: 'INT64', high: 'INT64' } } : { params: { ids: m.selection.ids }, types: { ids: ['INT64'] } };
 }
 export function acceptanceSQL(bundle, c) {

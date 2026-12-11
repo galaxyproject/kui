@@ -57,7 +57,14 @@ bundles and 50 minutes, all within the global one-hour run limit. The global one
 limit still apply. Source/lock timeouts remain finite, with one reader and a
 local exclusive lock. Empty ranges advance progress after acceptance.
 
-Two further queues are off by default and enabled in `monthly.families`:
+Three further queues are off by default and enabled in `monthly.families`:
+
+- `storage`: one whole-table observation per cycle of the stored dataset
+  bytes (gxadmin's `dataset-storage-v1`). It runs before the backfill so a
+  long backfill or re-export cannot starve it, with a ten-minute
+  `storageStatementTimeoutMs` (600,000) and a 15-minute
+  `storageMaxRuntimeSeconds` (900). On usegalaxy.org, in December 2026, it
+  read 156M dataset rows in 18 s. Budget: one bundle and 15 minutes per run.
 
 - `users`: a one-time backfill of all accounts by user-ID range, then new
   accounts up to each cycle's highest user ID. Account flags are as observed;
@@ -211,6 +218,13 @@ bundle that requested the component, including an empty set) and
 `fact_user_activity` (newest bundle per activity range, summed per user, day and
 `imported` flag; overlapping ranges abort the rebuild).
 
+`monthly_storage` keeps the newest storage observation of each calendar month:
+known bytes, counted datasets, datasets with no recorded size, size fallbacks
+and scope exceptions. The figure is data held by Galaxy, not disk in use: it
+counts each non-purged dataset once and excludes linked files. Object-store
+replication, files outside Galaxy and datasets archived away from the object
+store while still unpurged make it differ from disk monitoring.
+
 Dataset links replace a job's links like state history. `fact_dataset_features`
 and `fact_dataset_numeric_features` keep the newest observation per dataset
 instance and requested version; numeric counts are replaced only by bundles
@@ -231,6 +245,12 @@ and `upload1` tools excluded), so the dashboard can rank any selected range. It 
 the recorded cutoff, and writes to `data/snapshots-local/`. That directory is not committed; local builds
 prefer it over `data/snapshots/`, so deployed builds never include development
 data.
+
+It also adds every `monthly_storage` observation. Each stands for the month
+before the one it was taken in, because the monthly collection that takes it
+completes that month. The server page shows the newest level standing for a
+month in the selected range, in binary units (PiB), with the observation date
+and the share of datasets without a size.
 
 ## Central operation and access
 
