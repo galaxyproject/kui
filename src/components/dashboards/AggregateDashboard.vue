@@ -201,7 +201,7 @@ const contentTotals = computed(() =>
 
     <!-- Headline figures -->
     <section aria-label="Headline figures across all usegalaxy.* servers">
-      <div :class="['grid gap-6 sm:grid-cols-2', headlineColumns]">
+      <div :class="['grid gap-6 sm:grid-cols-2 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2', headlineColumns]">
         <StatCard
           v-for="card in headlines"
           :key="card.key"

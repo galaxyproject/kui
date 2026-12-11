@@ -260,7 +260,7 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
 
     <!-- Headline figures -->
     <section v-if="headlines.length" aria-label="Headline figures">
-      <div :class="['grid gap-6 sm:grid-cols-2', headlineColumns]">
+      <div :class="['grid gap-6 sm:grid-cols-2 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2', headlineColumns]">
         <StatCard
           v-for="card in headlines"
           :key="card.label"
@@ -440,7 +440,7 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
         Content
         <span class="text-sm font-normal text-galaxy-muted">(created per month)</span>
       </h2>
-      <div class="grid gap-6 sm:grid-cols-2 xl:grid-cols-5">
+      <div class="grid gap-6 sm:grid-cols-2 sm:max-xl:[&>*:last-child:nth-child(odd)]:col-span-2 xl:grid-cols-5">
         <SparkStatCard
           v-for="card in growthCards"
           :key="card.key"

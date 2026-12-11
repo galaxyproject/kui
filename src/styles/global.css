@@ -25,8 +25,11 @@
   }
 }
 
+/* Cards are grid items. Without min-w-0 a chart's drawn width becomes the
+   card's minimum, so a narrowing window cannot shrink the card and the chart's
+   autoresize never sees a smaller container. */
 @utility card {
-  @apply bg-white rounded-lg shadow-sm p-6;
+  @apply bg-white rounded-lg shadow-sm p-6 min-w-0;
 }
 
 /* Section rule matching the current dashboard's heading treatment. */
