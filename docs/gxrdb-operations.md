@@ -258,7 +258,7 @@ For local development processing:
 GXRDB_IMPERSONATE=kui-gxrdb-dev-central@anvil-cost-modeling.iam.gserviceaccount.com npm run gxrdb:process
 ```
 
-Central processing accepts at most 64 bundles per run, with a 64 GiB billed-byte
+Central processing accepts at most 48 bundles per run, with a 64 GiB billed-byte
 cap and a 60-minute workflow limit. Every query uses the remaining byte budget.
 Acceptance stops once the remaining budget falls below `rebuildReserveBytes`
 (32 GiB), kept for the fact rebuild; deferred bundles stay in intake for the
