@@ -315,13 +315,15 @@ For local development processing:
 GXRDB_IMPERSONATE=kui-gxrdb-dev-central@anvil-cost-modeling.iam.gserviceaccount.com npm run gxrdb:process
 ```
 
-Central processing accepts at most 48 bundles per run, with a 64 GiB billed-byte
-cap and a 60-minute workflow limit. Every query uses the remaining byte budget.
-Acceptance stops once the remaining budget falls below `rebuildReserveBytes`
-(32 GiB), kept for the fact rebuild; deferred bundles stay in intake for the
-next run. Queries time out
-after 2 minutes, the fact rebuild after 20. A rebuild over 8.5 million org jobs
-took under 2 minutes and billed 22 GiB.
+Central processing accepts at most 48 bundles per run, with a 128 GiB
+billed-byte cap and a 60-minute workflow limit. Every query uses the remaining
+byte budget. Acceptance stops once the remaining budget falls below
+`rebuildReserveBytes` (80 GiB), kept for the fact rebuild; deferred bundles
+stay in intake for the next run. Queries time out after 2 minutes, the fact
+rebuild after 20. A rebuild over 8.5 million org jobs took under 2 minutes and
+billed 22 GiB. With all seven job components re-exported for 2026, a rebuild
+billed over 50 GiB, because most of its statements scan whole retained tables;
+a failed rebuild still bills the statements that ran.
 Public Actions logs contain counts, statuses and run/revision IDs; detailed
 source progress stays in private tables. Site admins receive useful errors and
 private gxadmin stderr logs. No development job data enters public snapshots.

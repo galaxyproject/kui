@@ -5,7 +5,7 @@
   "serverId": "usegalaxy-org",
   "intakeDataset": "gxrdb_dev_org_intake",
   "centralDataset": "gxrdb_dev",
-  "maximumBytesBilled": "68719476736",
+  "maximumBytesBilled": "137438953472",
   "orgServiceAccountId": "kui-org",
   "centralServiceAccountId": "kui-gxrdb-dev-central",
   "workloadPoolId": "kui-gxrdb-dev",
@@ -16,5 +16,5 @@
   "workflowFile": "gxrdb-process.yml",
   "sourceEpoch": "org-1",
   "maximumBundlesPerRun": 48,
-  "rebuildReserveBytes": "34359738368"
+  "rebuildReserveBytes": "85899345920"
 }
