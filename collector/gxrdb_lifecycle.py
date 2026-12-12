@@ -100,7 +100,10 @@ def apply_observation(state, manifest, pending_rows):
         # Delayed bundles carry an older, smaller set; the collected set only grows.
         if set(context.get('componentsCollected', [])) > set(lifecycle.get('componentsCollected', [])):
             lifecycle['componentsCollected'] = context['componentsCollected']
-        if 'reexportStart' in context and 'reexportStart' not in lifecycle:
+        # Bundles submitted during a re-export carry its range; one accepted after
+        # the re-export finished must not start it again.
+        if 'reexportStart' in context and 'reexportStart' not in lifecycle \
+                and not set(context['reexportComponents']) <= set(lifecycle.get('componentsCollected', [])):
             lifecycle.update(reexportStart=context['reexportStart'], reexportEnd=context['reexportEnd'],
                              reexportWatermark=context['reexportStart'], reexportComponents=context['reexportComponents'])
     selection = manifest['selection']

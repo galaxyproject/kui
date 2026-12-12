@@ -404,6 +404,19 @@ class Reexport(LifecycleCase):
         self.run_cycle()
         self.assertEqual([r for r in self.source.requests if r['selection']['mode']=='id_range'],[])
 
+    def test_a_late_bundle_does_not_restart_a_finished_reexport(self):
+        context={'cycle':'2026-11','cutoff':'c','target':'4','floor':'f','discoveryBase':'4','backfillStart':'0','backfillEnd':'4',
+                 'queue':'activity','componentsCollected':['jobs','numeric_metrics'],'reexportStart':'0','reexportEnd':'4',
+                 'reexportComponents':['jobs','numeric_metrics','job_states']}
+        state={'pendingJobs':[]}
+        apply_observation(state,{'collection':context,'selection':{'entity':'jobs','mode':'id_range','lowExclusive':'0','highInclusive':'4'}},[])
+        self.assertEqual(state['lifecycle']['reexportWatermark'],'0')
+        apply_observation(state,{'collection':{**context,'queue':'reexport'},'selection':{'entity':'jobs','mode':'id_range','lowExclusive':'0','highInclusive':'4'}},[])
+        self.assertNotIn('reexportStart',state['lifecycle'])
+        apply_observation(state,{'collection':context,'selection':{'entity':'user_activity','mode':'id_range','lowExclusive':'4','highInclusive':'8'}},[])
+        self.assertNotIn('reexportStart',state['lifecycle'])
+        self.assertEqual(state['lifecycle']['componentsCollected'],['jobs','numeric_metrics','job_states'])
+
     def test_reexport_waits_for_the_backfill(self):
         self.config['monthly']['jobComponents']=['jobs','numeric_metrics','job_states']
         self.run_cycle()
