@@ -77,10 +77,24 @@ test('fact rebuild replaces child snapshots only from bundles that requested the
   const sql=rebuildSQL(c);
   for (const name of ['job_states','failure_evidence']) {
     assert.match(sql,new RegExp(`'${name}' IN UNNEST\\(JSON_VALUE_ARRAY\\(o\\.manifest_json,'\\$\\.requestedComponents'\\)\\)`));
-    assert.match(sql,new RegExp(`DELETE FROM \`[^\`]+\\.fact_${name}\` WHERE server_id=@server AND source_epoch=@epoch AND job_id IN \\(SELECT job_id FROM ${name}_jobs\\)`));
+    assert.match(sql,new RegExp(`DELETE FROM \`[^\`]+\\.fact_${name}\` WHERE server_id=@server AND source_epoch=@epoch AND job_id BETWEEN job_low AND job_high AND job_id IN \\(SELECT job_id FROM ${name}_jobs\\)`));
   }
   assert.match(sql,/PARTITION BY user_id ORDER BY observation_generation DESC/);
   assert.match(sql,/ASSERT NOT EXISTS\(SELECT 1 FROM activity_ranges a JOIN activity_ranges b/);
+});
+
+test('fact rebuild reads retained job rows only from bundles that can hold the changed jobs',()=>{
+  const statements=rebuildSQL(c,{cutoff:'2026-12-01T00:00:00Z'}).split(';');
+  for (const name of ['jobs','numeric_metrics','job_states','failure_evidence','job_datasets','dataset_numeric_features']) {
+    const reads=statements.filter(x=>new RegExp(`FROM \`[^\`]+\\.retained_${name}\``).test(x));
+    assert.ok(reads.length>0,name);
+    for (const read of reads) assert.match(read,/bundle_id IN UNNEST\((todo|job|content|family|link)_bundles\)/,name);
+  }
+  const sql=statements.join(';');
+  assert.match(sql,/UNION ALL SELECT p\.bundle_id FROM manifest_points p JOIN todo_points USING\(id\)/);
+  // Only the changed jobs are replaced; the months they touch are re-aggregated.
+  assert.match(sql,/DELETE FROM `[^`]+\.fact_jobs` WHERE [^;]*created_month IN UNNEST\(affected_months\)\s+AND job_id BETWEEN job_low AND job_high AND job_id IN \(SELECT job_id FROM changed_ids\)/);
+  assert.match(sql,/SELECT created_month,pending_jobs AS pending FROM `[^`]+\.monthly_compute`/);
 });
 
 test('fact rebuild replaces all affected months in one pass',()=>{
@@ -103,14 +117,15 @@ test('dataset components need their parents and match the bundle links',()=>{
   for (const names of [['jobs','numeric_metrics','dataset_features'],['jobs','numeric_metrics','job_datasets','dataset_numeric_features']])
     assert.throws(()=>validate(example(range('jobs','0','10'),names)));
   const rebuild=rebuildSQL(c);
-  assert.match(rebuild,/DELETE FROM `[^`]+\.fact_job_io` WHERE server_id=@server AND source_epoch=@epoch AND job_id IN \(SELECT job_id FROM job_datasets_jobs\)/);
+  assert.match(rebuild,/DELETE FROM `[^`]+\.fact_job_io` WHERE server_id=@server AND source_epoch=@epoch AND job_id BETWEEN job_low AND job_high AND job_id IN \(SELECT job_id FROM job_datasets_jobs\)/);
   assert.match(rebuild,/f\.requested_version IS NOT DISTINCT FROM l\.dataset_version/);
   assert.match(rebuild,/COUNTIF\(resolution_status='missing_reference'\) AS missing/);
 });
 
 test('job sizes come from the links bundle and numeric counts only from bundles that requested them',()=>{
   const sql=rebuildSQL(c);
-  assert.match(sql,/LEFT JOIN `[^`]+\.retained_dataset_features` f ON server_id=@server AND source_epoch=@epoch AND f\.bundle_id=l\.bundle_id|LEFT JOIN `[^`]+\.retained_dataset_features` f ON f\.server_id=@server AND f\.source_epoch=@epoch AND f\.bundle_id=l\.bundle_id/);
+  assert.match(sql,/sizes_seen AS \(\s+SELECT \* FROM `[^`]+\.retained_dataset_features` WHERE server_id=@server AND source_epoch=@epoch AND bundle_id IN UNNEST\(link_bundles\)/);
+  assert.match(sql,/LEFT JOIN sizes_seen f ON f\.bundle_id=l\.bundle_id/);
   assert.doesNotMatch(sql,/LEFT JOIN `[^`]+\.fact_dataset_features`/);
   assert.match(sql,/CREATE TEMP TABLE dataset_numeric_features_keys AS [\s\S]*?'dataset_numeric_features' IN UNNEST\(JSON_VALUE_ARRAY\(x\.manifest_json/);
   assert.match(sql,/CREATE TEMP TABLE dataset_numeric_features_latest AS [\s\S]*?'dataset_numeric_features' IN UNNEST\(JSON_VALUE_ARRAY\(o\.manifest_json/);

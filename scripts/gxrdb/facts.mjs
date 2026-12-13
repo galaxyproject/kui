@@ -12,43 +12,65 @@ function familySQL(t) {
   for (const name of ['job_states', 'failure_evidence', 'job_datasets']) {
     const fields = columns(name);
     sql += `
-    CREATE TEMP TABLE ${name}_jobs AS SELECT DISTINCT j.job_id FROM ${t('retained_jobs')} j JOIN todo x ON x.bundle_id=j.bundle_id
-      WHERE ${scope('j')} AND ${requested('x', name)};
-    CREATE TEMP TABLE ${name}_latest AS SELECT j.job_id,j.bundle_id FROM ${t('retained_jobs')} j JOIN ${name}_jobs USING(job_id)
-      JOIN ${t('retained_manifests')} o ON o.bundle_id=j.bundle_id
-      WHERE ${scope('j')} AND ${requested('o', name)}
-      QUALIFY ROW_NUMBER() OVER(PARTITION BY j.job_id ORDER BY j.observation_generation DESC)=1;
-    DELETE FROM ${t(`fact_${name}`)} WHERE ${scope()} AND job_id IN (SELECT job_id FROM ${name}_jobs);
-    INSERT INTO ${t(`fact_${name}`)} (${fields.join(',')},revision_id)
-      SELECT ${fields.map(f => `r.${f}`).join(',')},@revision FROM ${t(`retained_${name}`)} r
-      JOIN ${name}_latest l ON r.bundle_id=l.bundle_id AND r.job_id=l.job_id WHERE ${scope('r')};`;
+    CREATE TEMP TABLE ${name}_jobs AS SELECT DISTINCT j.job_id FROM job_rows j JOIN todo x ON x.bundle_id=j.bundle_id
+      WHERE ${requested('x', name)};
+    IF EXISTS(SELECT 1 FROM ${name}_jobs) THEN
+      CREATE TEMP TABLE ${name}_latest AS SELECT j.job_id,j.bundle_id FROM job_rows j JOIN ${name}_jobs USING(job_id)
+        JOIN ${t('retained_manifests')} o ON o.bundle_id=j.bundle_id
+        WHERE ${scope('o')} AND ${requested('o', name)}
+        QUALIFY ROW_NUMBER() OVER(PARTITION BY j.job_id ORDER BY j.observation_generation DESC)=1;
+      SET family_bundles=(SELECT IFNULL(ARRAY_AGG(DISTINCT bundle_id),[]) FROM ${name}_latest);
+      DELETE FROM ${t(`fact_${name}`)} WHERE ${scope()} AND job_id BETWEEN job_low AND job_high AND job_id IN (SELECT job_id FROM ${name}_jobs);
+      INSERT INTO ${t(`fact_${name}`)} (${fields.join(',')},revision_id)
+        SELECT ${fields.map(f => `r.${f}`).join(',')},@revision FROM ${t(`retained_${name}`)} r
+        JOIN ${name}_latest l ON r.bundle_id=l.bundle_id AND r.job_id=l.job_id WHERE ${scope('r')} AND r.bundle_id IN UNNEST(family_bundles);${name === 'job_datasets' ? `
+      SET link_bundles=family_bundles;` : ''}
+    END IF;`;
   }
   const same = (a, b, version = 'requested_version') => `${a}.dataset_instance_type=${b}.dataset_instance_type AND ${a}.dataset_instance_id=${b}.dataset_instance_id AND ${a}.requested_version IS NOT DISTINCT FROM ${b}.${version}`;
   // Every bundle that requested either feature component has a dataset_features
   // row per linked instance; numeric counts are replaced only from bundles that
   // requested them, so a features-only refresh keeps earlier counts.
+  // A dataset instance can appear in any bundle whose jobs link it, so its
+  // observations are found by key across all retained feature rows; one scan
+  // serves both components.
+  sql += `
+    CREATE TEMP TABLE dataset_keys AS SELECT DISTINCT r.dataset_instance_type,r.dataset_instance_id,r.requested_version
+      FROM ${t('retained_dataset_features')} r WHERE ${scope('r')} AND r.bundle_id IN UNNEST(todo_bundles);
+    IF EXISTS(SELECT 1 FROM dataset_keys) THEN
+      SET (dataset_low,dataset_high)=(SELECT AS STRUCT MIN(dataset_instance_id),MAX(dataset_instance_id) FROM dataset_keys);
+      CREATE TEMP TABLE dataset_observations AS SELECT r.dataset_instance_type,r.dataset_instance_id,r.requested_version,r.bundle_id,r.observation_generation
+        FROM ${t('retained_dataset_features')} r JOIN dataset_keys k ON ${same('r', 'k')} WHERE ${scope('r')};
+    END IF;`;
   for (const name of ['dataset_features', 'dataset_numeric_features']) {
     const fields = columns(name);
     sql += `
-    CREATE TEMP TABLE ${name}_keys AS SELECT DISTINCT r.dataset_instance_type,r.dataset_instance_id,r.requested_version
-      FROM ${t('retained_dataset_features')} r JOIN todo x ON x.bundle_id=r.bundle_id WHERE ${scope('r')} AND ${requested('x', name)};
-    CREATE TEMP TABLE ${name}_latest AS SELECT r.dataset_instance_type,r.dataset_instance_id,r.requested_version,r.bundle_id
-      FROM ${t('retained_dataset_features')} r JOIN ${name}_keys k ON ${same('r', 'k')}
-      JOIN ${t('retained_manifests')} o ON o.bundle_id=r.bundle_id WHERE ${scope('r')} AND ${requested('o', name)}
-      QUALIFY ROW_NUMBER() OVER(PARTITION BY r.dataset_instance_type,r.dataset_instance_id,r.requested_version ORDER BY r.observation_generation DESC)=1;
-    DELETE FROM ${t(`fact_${name}`)} f WHERE ${scope('f')} AND EXISTS(SELECT 1 FROM ${name}_keys k WHERE ${same('f', 'k')});
-    INSERT INTO ${t(`fact_${name}`)} (${fields.join(',')},revision_id)
-      SELECT ${fields.map(f => `r.${f}`).join(',')},@revision FROM ${t(`retained_${name}`)} r
-      JOIN ${name}_latest l ON r.bundle_id=l.bundle_id AND ${same('r', 'l')} WHERE ${scope('r')};`;
+    IF EXISTS(SELECT 1 FROM dataset_keys) THEN
+      CREATE TEMP TABLE ${name}_keys AS SELECT DISTINCT r.dataset_instance_type,r.dataset_instance_id,r.requested_version
+        FROM dataset_observations r JOIN todo x ON x.bundle_id=r.bundle_id WHERE ${requested('x', name)};
+      CREATE TEMP TABLE ${name}_latest AS SELECT r.dataset_instance_type,r.dataset_instance_id,r.requested_version,r.bundle_id
+        FROM dataset_observations r JOIN ${name}_keys k ON ${same('r', 'k')}
+        JOIN ${t('retained_manifests')} o ON o.bundle_id=r.bundle_id WHERE ${scope('o')} AND ${requested('o', name)}
+        QUALIFY ROW_NUMBER() OVER(PARTITION BY r.dataset_instance_type,r.dataset_instance_id,r.requested_version ORDER BY r.observation_generation DESC)=1;
+      SET family_bundles=(SELECT IFNULL(ARRAY_AGG(DISTINCT bundle_id),[]) FROM ${name}_latest);
+      DELETE FROM ${t(`fact_${name}`)} f WHERE ${scope('f')} AND f.dataset_instance_id BETWEEN dataset_low AND dataset_high
+        AND EXISTS(SELECT 1 FROM ${name}_keys k WHERE ${same('f', 'k')});
+      INSERT INTO ${t(`fact_${name}`)} (${fields.join(',')},revision_id)
+        SELECT ${fields.map(f => `r.${f}`).join(',')},@revision FROM ${t(`retained_${name}`)} r
+        JOIN ${name}_latest l ON r.bundle_id=l.bundle_id AND ${same('r', 'l')} WHERE ${scope('r')} AND r.bundle_id IN UNNEST(family_bundles);
+    END IF;`;
   }
   sql += `
-    DELETE FROM ${t('fact_job_io')} WHERE ${scope()} AND job_id IN (SELECT job_id FROM job_datasets_jobs);
+    IF EXISTS(SELECT 1 FROM job_datasets_jobs) THEN
+    DELETE FROM ${t('fact_job_io')} WHERE ${scope()} AND job_id BETWEEN job_low AND job_high AND job_id IN (SELECT job_id FROM job_datasets_jobs);
     INSERT INTO ${t('fact_job_io')}
-    WITH links AS (
+    WITH sizes_seen AS (
+      SELECT * FROM ${t('retained_dataset_features')} WHERE ${scope()} AND bundle_id IN UNNEST(link_bundles)
+    ), links AS (
       SELECT l.job_id,l.direction,l.dataset_id,l.resolution_status,f.total_size FROM ${t('fact_job_datasets')} l
-      LEFT JOIN ${t('retained_dataset_features')} f ON ${scope('f')} AND f.bundle_id=l.bundle_id AND f.dataset_instance_type=l.dataset_instance_type
+      LEFT JOIN sizes_seen f ON f.bundle_id=l.bundle_id AND f.dataset_instance_type=l.dataset_instance_type
         AND f.dataset_instance_id=l.dataset_instance_id AND f.requested_version IS NOT DISTINCT FROM l.dataset_version
-      WHERE ${scope('l')} AND l.job_id IN (SELECT job_id FROM job_datasets_jobs)
+      WHERE ${scope('l')} AND l.job_id BETWEEN job_low AND job_high AND l.job_id IN (SELECT job_id FROM job_datasets_jobs)
     ), datasets AS (
       SELECT job_id,direction,dataset_id,MAX(total_size) AS total_size FROM links WHERE resolution_status='resolved' GROUP BY job_id,direction,dataset_id
     ), sizes AS (
@@ -61,7 +83,13 @@ function familySQL(t) {
       IF(COALESCE(r.missing,0)=0,COALESCE(s.datasets,0),NULL),COALESCE(s.datasets,0),COALESCE(s.unknown_sizes,0),
       IF(COALESCE(r.missing,0)=0 AND COALESCE(s.unknown_sizes,0)=0,COALESCE(s.known_bytes,0),NULL),COALESCE(s.known_bytes,0),
       IF(COALESCE(r.missing,0)=0 AND COALESCE(s.unknown_sizes,0)=0,s.max_bytes,NULL),@revision
-    FROM base b LEFT JOIN link_counts r USING(job_id,direction) LEFT JOIN sizes s USING(job_id,direction);`;
+    FROM base b LEFT JOIN link_counts r USING(job_id,direction) LEFT JOIN sizes s USING(job_id,direction);
+    END IF;`;
+  return sql;
+}
+function otherFamiliesSQL(t) {
+  const columns = name => definitions.tables[`central.retained_${name}`].schema.fields.map(f => f.name);
+  let sql = '';
   const users = columns('users');
   sql += `
     IF EXISTS(SELECT 1 FROM todo x WHERE ${entity('x', 'users')}) THEN
@@ -161,30 +189,56 @@ export function rebuildSQL(c, progress = null) {
   const trust = (name,predicate) => `COUNTIF(${predicate}) AS ${name}_rows,COUNTIF(${predicate} AND metric_value_raw IS NOT NULL) AS ${name}_values`;
   const trustValue = name => `CASE WHEN COALESCE(g.${name}_rows,0)=0 THEN 'missing' WHEN g.${name}_values=0 THEN 'no_usable_value' ELSE 'unresolved' END`;
   return `
-  DECLARE affected_months ARRAY<DATE>;
-  DECLARE rebuild_null BOOL;
+  DECLARE affected_months ARRAY<DATE> DEFAULT [];
+  DECLARE rebuild_null BOOL DEFAULT FALSE;
+  DECLARE todo_bundles ARRAY<STRING>;
+  DECLARE job_bundles ARRAY<STRING>;
+  DECLARE content_bundles ARRAY<STRING>;
+  DECLARE family_bundles ARRAY<STRING>;
+  DECLARE link_bundles ARRAY<STRING> DEFAULT [];
+  DECLARE job_low INT64;
+  DECLARE job_high INT64;
+  DECLARE dataset_low INT64;
+  DECLARE dataset_high INT64;
   BEGIN TRANSACTION;
   DELETE FROM ${t('applied_bundles')} WHERE FALSE;
   CREATE TEMP TABLE todo AS SELECT m.* FROM ${t('retained_manifests')} m
     WHERE server_id=@server AND source_epoch=@epoch AND NOT EXISTS(SELECT 1 FROM ${t('applied_bundles')} a WHERE a.bundle_id=m.bundle_id)
     ORDER BY observation_generation;
   IF (SELECT COUNT(*) FROM todo)>0 THEN
+    SET todo_bundles=(SELECT ARRAY_AGG(bundle_id) FROM todo);
+    -- Retained tables are clustered by bundle, and a filter on a bundle array
+    -- variable prunes them where a subquery would not. A job's observations
+    -- are only in bundles whose selection covers its ID, so those bundles are
+    -- found from the manifests first.
     CREATE TEMP TABLE changed_ids AS SELECT DISTINCT j.job_id FROM ${t('retained_jobs')} j
-      WHERE j.server_id=@server AND j.source_epoch=@epoch AND EXISTS(SELECT 1 FROM todo x WHERE x.bundle_id=j.bundle_id);
-    SET affected_months=(SELECT IFNULL(ARRAY_AGG(DISTINCT DATE_TRUNC(DATE(j.create_time),MONTH) IGNORE NULLS),ARRAY<DATE>[])
-      FROM ${t('retained_jobs')} j JOIN changed_ids USING(job_id) WHERE j.server_id=@server AND j.source_epoch=@epoch);
-    SET rebuild_null=EXISTS(SELECT 1 FROM ${t('retained_jobs')} j JOIN changed_ids USING(job_id) WHERE j.server_id=@server AND j.source_epoch=@epoch AND j.create_time IS NULL);
+      WHERE j.server_id=@server AND j.source_epoch=@epoch AND j.bundle_id IN UNNEST(todo_bundles);
+    SET (job_low,job_high)=(SELECT AS STRUCT MIN(job_id),MAX(job_id) FROM changed_ids);
+    IF job_low IS NOT NULL THEN
+    CREATE TEMP TABLE job_manifests AS SELECT o.bundle_id,o.selection_low,o.selection_high,o.selection_ids FROM ${t('retained_manifests')} o
+      WHERE ${scope('o')} AND ${entity('o', 'jobs')}
+        AND (o.selection_high>=job_low AND o.selection_low<job_high OR ARRAY_LENGTH(o.selection_ids)>0);
+    CREATE TEMP TABLE todo_ranges AS SELECT m.selection_low,m.selection_high FROM job_manifests m JOIN todo USING(bundle_id) WHERE m.selection_low IS NOT NULL;
+    CREATE TEMP TABLE todo_points AS SELECT DISTINCT id FROM job_manifests m JOIN todo USING(bundle_id),UNNEST(m.selection_ids) id;
+    CREATE TEMP TABLE manifest_points AS SELECT m.bundle_id,id FROM job_manifests m,UNNEST(m.selection_ids) id WHERE id BETWEEN job_low AND job_high;
+    SET job_bundles=(SELECT IFNULL(ARRAY_AGG(DISTINCT bundle_id),[]) FROM (
+      SELECT m.bundle_id FROM job_manifests m JOIN todo_ranges r ON m.selection_low<r.selection_high AND r.selection_low<m.selection_high
+      UNION ALL SELECT m.bundle_id FROM job_manifests m JOIN todo_points p ON m.selection_low<p.id AND p.id<=m.selection_high
+      UNION ALL SELECT p.bundle_id FROM manifest_points p JOIN todo_ranges r ON r.selection_low<p.id AND p.id<=r.selection_high
+      UNION ALL SELECT p.bundle_id FROM manifest_points p JOIN todo_points USING(id)));
+    CREATE TEMP TABLE job_rows AS SELECT j.* FROM ${t('retained_jobs')} j
+      WHERE j.server_id=@server AND j.source_epoch=@epoch AND j.bundle_id IN UNNEST(job_bundles)
+        AND j.job_id BETWEEN job_low AND job_high AND j.job_id IN (SELECT job_id FROM changed_ids);
+    SET affected_months=(SELECT IFNULL(ARRAY_AGG(DISTINCT DATE_TRUNC(DATE(j.create_time),MONTH) IGNORE NULLS),ARRAY<DATE>[]) FROM job_rows j);
+    SET rebuild_null=EXISTS(SELECT 1 FROM job_rows j WHERE j.create_time IS NULL);
     ASSERT ARRAY_LENGTH(affected_months)<=1200 AS 'affected_month_budget';
-    CREATE TEMP TABLE known_ids AS SELECT DISTINCT j.server_id,j.source_epoch,j.job_id FROM ${t('retained_jobs')} j
-      WHERE j.server_id=@server AND j.source_epoch=@epoch AND (DATE_TRUNC(DATE(j.create_time),MONTH) IN UNNEST(affected_months) OR (rebuild_null AND j.create_time IS NULL));
+    CREATE TEMP TABLE last_content AS SELECT * FROM job_rows j
+      QUALIFY ROW_NUMBER() OVER(PARTITION BY j.job_id ORDER BY j.observation_generation DESC)=1;
+    SET content_bundles=(SELECT IFNULL(ARRAY_AGG(DISTINCT bundle_id),[]) FROM last_content);
     CREATE TEMP TABLE replacement AS
-    WITH last_content AS (
-      SELECT j.* FROM ${t('retained_jobs')} j JOIN known_ids USING(job_id)
-      WHERE j.server_id=@server AND j.source_epoch=@epoch
-      QUALIFY ROW_NUMBER() OVER(PARTITION BY j.job_id ORDER BY j.observation_generation DESC)=1
-    ), metrics AS (
+    WITH metrics AS (
       SELECT n.* FROM ${t('retained_numeric_metrics')} n JOIN last_content j ON n.bundle_id=j.bundle_id AND n.job_id=j.job_id
-      WHERE n.server_id=@server AND n.source_epoch=@epoch
+      WHERE n.server_id=@server AND n.source_epoch=@epoch AND n.bundle_id IN UNNEST(content_bundles)
     ), canonical_metrics AS (
       SELECT * FROM metrics
       QUALIFY ROW_NUMBER() OVER(PARTITION BY job_id,plugin,metric_name ORDER BY metric_id DESC)=1
@@ -216,7 +270,10 @@ export function rebuildSQL(c, progress = null) {
     )
     SELECT *,CASE WHEN allocation_status='usable' THEN SAFE_DIVIDE(SAFE_MULTIPLY(runtime_seconds,slots_allocated),CAST(3600 AS BIGNUMERIC)) END AS allocated_core_hours,
       @revision AS revision_id FROM statuses;
-    DELETE FROM ${t('fact_jobs')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST(affected_months);
+    -- Each job's facts depend only on its own newest observation, so only the
+    -- changed jobs are replaced; the affected months are then re-aggregated.
+    DELETE FROM ${t('fact_jobs')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST(affected_months)
+      AND job_id BETWEEN job_low AND job_high AND job_id IN (SELECT job_id FROM changed_ids);
     INSERT INTO ${t('fact_jobs')} (${factFields}) SELECT ${factFields} FROM replacement WHERE created_month IN UNNEST(affected_months);
     DELETE FROM ${t('monthly_compute')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST(affected_months);
     INSERT INTO ${t('monthly_compute')}
@@ -234,12 +291,16 @@ export function rebuildSQL(c, progress = null) {
       SELECT @revision,@server,month,'allocated_core_hours',IF(COALESCE(p.pending,0)>0,'pending','settled'),CURRENT_TIMESTAMP(),
         TO_JSON_STRING(STRUCT('allocated-core-hours-v1' AS definition,ARRAY(SELECT bundle_id FROM todo ORDER BY observation_generation) AS bundles))
       FROM UNNEST(affected_months) month
-      LEFT JOIN (SELECT created_month,COUNTIF(NOT is_terminal) AS pending FROM replacement GROUP BY created_month) p ON p.created_month=month;
+      LEFT JOIN (SELECT created_month,pending_jobs AS pending FROM ${t('monthly_compute')}
+        WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST(affected_months)) p ON p.created_month=month;
     IF rebuild_null THEN
-      DELETE FROM ${t('fact_jobs')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IS NULL;
+      DELETE FROM ${t('fact_jobs')} WHERE server_id=@server AND source_epoch=@epoch AND created_month IS NULL
+        AND job_id BETWEEN job_low AND job_high AND job_id IN (SELECT job_id FROM changed_ids);
       INSERT INTO ${t('fact_jobs')} (${factFields}) SELECT ${factFields} FROM replacement WHERE created_month IS NULL;
     END IF;
     ${familySQL(t)}
+    END IF;
+    ${otherFamiliesSQL(t)}
     ${progress ? engagementSQL(t) : ''}
     ${progress ? outcomesSQL(t) : ''}
     INSERT INTO ${t('applied_bundles')} SELECT bundle_id,server_id,source_epoch,@revision,CURRENT_TIMESTAMP() FROM todo;
