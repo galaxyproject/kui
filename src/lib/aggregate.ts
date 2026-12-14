@@ -220,6 +220,70 @@ export function pooledShare(
   return sums && sums[1] > 0 ? (sums[0] / sums[1]) * 100 : null;
 }
 
+/** Engaged users per month across the network, split into returning and new
+ *  accounts for servers that report the split; other servers' engaged counts
+ *  form an unsplit share. Each series is null in a month nobody contributes. */
+export function networkEngagedSplit(
+  inputs: AggregateInput[],
+  months: string[],
+): { returning: Series; new: Series; unsplit: Series } {
+  const add = (total: number | null, value: number | null) => (value === null ? total : (total ?? 0) + value);
+  const returning: Series = months.map(() => null);
+  const fresh: Series = months.map(() => null);
+  const unsplit: Series = months.map(() => null);
+  for (const { snapshot } of inputs) {
+    recordsAt(snapshot.months, months).forEach((record, i) => {
+      const newUsers = valueAt(record, 'engaged_new');
+      if (newUsers !== null) {
+        fresh[i] = add(fresh[i], newUsers);
+        returning[i] = add(returning[i], valueAt(record, 'engaged_returning'));
+      } else {
+        unsplit[i] = add(unsplit[i], valueAt(record, 'engaged'));
+      }
+    });
+  }
+  return { returning, new: fresh, unsplit };
+}
+
+/** `key` summed over the servers that report it in `month`. */
+export function networkValueAt(inputs: AggregateInput[], month: string, key: MetricKey): number | null {
+  return networkSeries(inputs, [month], key)[0];
+}
+
+/** Change in `key` from a year before `month`, over only the servers that
+ *  report both months, so a newly reporting server does not read as growth. */
+export function networkYearChange(inputs: AggregateInput[], month: string, key: MetricKey): number | null {
+  const prior = shiftMonth(month, -12);
+  const both = inputs.filter(
+    ({ snapshot }) =>
+      valueAt(recordsAt(snapshot.months, [month])[0], key) !== null &&
+      valueAt(recordsAt(snapshot.months, [prior])[0], key) !== null,
+  );
+  if (!both.length) return null;
+  const now = networkValueAt(both, month, key)!;
+  const before = networkValueAt(both, prior, key)!;
+  return before === 0 ? null : ((now - before) / before) * 100;
+}
+
+/** 12-month retention pooled over servers: accounts active in the 12 months
+ *  to a year before `month` that were active again in the 12 months to it,
+ *  over the servers that report both counts. Site accounts, not people. */
+export function networkRetention(
+  inputs: AggregateInput[],
+  month: string,
+): { share: number; retained: number; base: number } | null {
+  let retained = 0;
+  let base = 0;
+  for (const { snapshot } of inputs) {
+    const back = valueAt(recordsAt(snapshot.months, [month])[0], 'retained_12m');
+    const before = valueAt(recordsAt(snapshot.months, [shiftMonth(month, -12)])[0], 'engaged_12m');
+    if (back === null || before === null) continue;
+    retained += back;
+    base += before;
+  }
+  return base > 0 ? { share: (retained / base) * 100, retained, base } : null;
+}
+
 export function mixedMonths(total: HeadlineTotal): boolean {
   const months = new Set(total.contributions.map((contribution) => contribution.month));
   return months.size > 1;

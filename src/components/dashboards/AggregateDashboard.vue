@@ -5,22 +5,27 @@ import DateRangePicker from '../controls/DateRangePicker.vue';
 import GroupedBarChart from '../charts/GroupedBarChart.vue';
 import StackedBarChart from '../charts/StackedBarChart.vue';
 import ChartCard from '../cards/ChartCard.vue';
+import BarListCard from '../cards/BarListCard.vue';
 import InsetStatCard from '../cards/InsetStatCard.vue';
 import ServersTable from '../cards/ServersTable.vue';
 import StatCard from '../cards/StatCard.vue';
 import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
+import { LOYALTY, loyaltyNote, USERS_COLORS, USERS_SECTIONS } from '../../lib/users';
 import { bytes, compact, dayLabel, monthLabel, percent, shiftMonth } from '../../lib/format';
 import { withBase } from '../../lib/paths';
-import { GALAXY_DARK } from '../../lib/echarts';
 import { storageForRange } from '../../lib/storage';
 import {
   headlineTotal,
   mixedMonths,
   networkAverage,
+  networkEngagedSplit,
   networkPriorSeries,
+  networkRetention,
   networkSeries,
   networkTotal,
+  networkValueAt,
+  networkYearChange,
   pooledShare,
   seriesByServer,
   storageTotal,
@@ -161,29 +166,87 @@ const toolReporting = computed(() =>
   ),
 );
 
-// Matches the engaged users colour on the server pages.
-const ENGAGED_GREEN = '#5ba85f';
-const usersBars = computed(() => [
-  { name: 'New registrations', values: networkSeries(props.inputs, months.value, 'new_registrations'), color: GALAXY_DARK },
-  { name: 'Engaged users', values: networkSeries(props.inputs, months.value, 'engaged'), color: ENGAGED_GREEN },
-]);
+// The same chart as the server pages: engaged users split into returning and
+// new accounts for servers that report the split, unsplit for the rest.
+const engagedSplit = computed(() => networkEngagedSplit(props.inputs, months.value));
+const usersBars = computed(() =>
+  [
+    { name: 'New registrations', values: networkSeries(props.inputs, months.value, 'new_registrations'), color: USERS_COLORS.registrations, shape: 'square' as const },
+    { name: 'Returning users', values: engagedSplit.value.returning, color: USERS_COLORS.returning, group: 'Engaged users', shape: 'diamond' as const },
+    { name: 'New users', values: engagedSplit.value.new, color: USERS_COLORS.new, group: 'Engaged users', shape: 'diamond' as const },
+    { name: 'Engaged users (no split)', values: engagedSplit.value.unsplit, color: USERS_COLORS.unsplit, group: 'Engaged users', shape: 'diamond' as const },
+  ].filter((bar) => bar.values.some((value) => value !== null)),
+);
 // Averaged over the whole history first, then clipped, so the line covers the
 // whole visible range.
 function networkTrend(key: MetricKey) {
   const averages = trailingAverage(networkSeries(props.inputs, allMonths, key));
   return months.value.map((month) => averages[allMonths.indexOf(month)] ?? null);
 }
+// The engaged trend follows the bars' total, split and unsplit together.
+const engagedTotals = (() => {
+  const split = networkEngagedSplit(props.inputs, allMonths);
+  return allMonths.map((_, i) => {
+    const parts = [split.returning[i], split.new[i], split.unsplit[i]];
+    return parts.every((part) => part === null) ? null : parts.reduce<number>((total, part) => total + (part ?? 0), 0);
+  });
+})();
+const engagedTrend = trailingAverage(engagedTotals);
 const usersTrends = computed(() => [
-  { name: 'New registrations, 12-month trend', values: networkTrend('new_registrations'), color: GALAXY_DARK },
-  { name: 'Engaged users, 12-month trend', values: networkTrend('engaged'), color: ENGAGED_GREEN },
+  { name: 'Registrations, 12-month trend', values: networkTrend('new_registrations'), color: USERS_COLORS.registrationsTrend, shape: 'line' as const },
+  {
+    name: 'Engaged users, 12-month trend',
+    values: months.value.map((month) => engagedTrend[allMonths.indexOf(month)] ?? null),
+    color: USERS_COLORS.engagedTrend,
+    shape: 'line' as const,
+  },
 ]);
 const usersComparison = computed(() => {
   return {
     offsetMonths: YEAR,
     bySeries: {
       'New registrations': networkPriorSeries(props.inputs, months.value, 'new_registrations'),
-      'Engaged users': networkPriorSeries(props.inputs, months.value, 'engaged'),
+      'Returning users': networkPriorSeries(props.inputs, months.value, 'engaged_returning'),
+      'New users': networkPriorSeries(props.inputs, months.value, 'engaged_new'),
+      'All engaged users': networkPriorSeries(props.inputs, months.value, 'engaged'),
     },
+  };
+});
+
+// The newest month in range that some server reports `key` for.
+function newestReported(key: MetricKey) {
+  return [...months.value].reverse().find((month) => networkValueAt(props.inputs, month, key) !== null) ?? null;
+}
+const retention = computed(() => {
+  const month = [...months.value].reverse().find((m) => networkRetention(props.inputs, m)) ?? null;
+  if (!month) return null;
+  const now = networkRetention(props.inputs, month)!;
+  const yearBefore = shiftMonth(month, YEAR);
+  const period = (end: string) => `${monthLabel(shiftMonth(end, -11))}–${monthLabel(end)}`;
+  return {
+    share: now.share,
+    prior: networkRetention(props.inputs, yearBefore)?.share ?? null,
+    caption: caption(
+      `Of the ${compact(now.base)} accounts that ran a job in ${period(yearBefore)}, ${compact(now.retained)} ran one again in ${period(month)}`,
+      missingNote('retained_12m'),
+    ),
+  };
+});
+const loyalty = computed(() => {
+  const month = newestReported('loyal_6m');
+  if (!month) return null;
+  const rows = LOYALTY.flatMap(({ key, age, window }) => {
+    const value = networkValueAt(props.inputs, month, key);
+    if (value === null) return [];
+    return [{ label: age, note: loyaltyNote(window), value, display: compact(value), change: networkYearChange(props.inputs, month, key) }];
+  });
+  return {
+    rows,
+    changeLabel: `vs ${monthLabel(shiftMonth(month, YEAR))}`,
+    caption: caption(
+      `accounts registered at least that long before the end of ${monthLabel(month)} that ran a job in the period shown; site accounts summed across servers`,
+      missingNote('loyal_6m'),
+    ),
   };
 });
 
@@ -321,25 +384,55 @@ const contentTotals = computed(() =>
         Users
         <span class="text-sm font-normal text-galaxy-muted">(engaged = ran a job)</span>
       </h2>
-      <div class="grid gap-6 xl:grid-cols-2">
+      <div class="grid gap-6 lg:grid-cols-3">
         <ChartCard
-          class="xl:col-span-2"
+          class="lg:col-span-2"
           title="New registrations and engaged users per month"
-          subtitle="all servers combined; per-server figures under Servers above"
+          :subtitle="
+            engagementReporting.length
+              ? `all servers combined; new and returning split: ${engagementReporting.map(({ server }) => server.shortName).join(', ')}; imported jobs not counted there`
+              : 'all servers combined'
+          "
         >
-          <GroupedBarChart :months="months" :bars="usersBars" :trends="usersTrends" :comparison="usersComparison" />
-        </ChartCard>
-        <ChartCard
-          v-if="engagementReporting.length"
-          title="New engaged users"
-          :subtitle="`registered that month; ${reportingNote(engagementReporting)}`"
-        >
-          <StackedBarChart
+          <GroupedBarChart
             :months="months"
-            :bars="byServer('engaged_new', engagementReporting)"
-            :comparison="yearOverYear('engaged_new', engagementReporting)"
+            :bars="usersBars"
+            :trends="usersTrends"
+            :comparison="usersComparison"
+            :sections="USERS_SECTIONS"
+            height="h-[38rem]"
           />
         </ChartCard>
+        <!-- The list card takes the remaining height, so both columns end together. -->
+        <div class="flex flex-col gap-6">
+          <InsetStatCard
+            label="Engaged >1 day"
+            :insets="[
+              { label: 'Of engaged users', value: percent(pooledShare(inputs, months, 'engaged_day_plus', 'engaged')) },
+              { label: 'Monthly average', value: compact(networkAverage(inputs, months, 'engaged_day_plus')) },
+            ]"
+            :caption="caption('ran jobs on more than one day in the month', missingNote('engaged_day_plus'))"
+            :change="averageChange('engaged_day_plus')"
+          />
+          <InsetStatCard
+            v-if="retention"
+            label="12-month retention"
+            :insets="[
+              { label: 'Came back', value: percent(retention.share) },
+              { label: 'A year earlier', value: percent(retention.prior) },
+            ]"
+            :caption="retention.caption"
+          />
+          <BarListCard
+            v-if="loyalty"
+            class="flex-1"
+            label="Long-standing active accounts"
+            :rows="loyalty.rows"
+            :change-label="loyalty.changeLabel"
+            :caption="loyalty.caption"
+            :color="USERS_COLORS.new"
+          />
+        </div>
       </div>
     </section>
 

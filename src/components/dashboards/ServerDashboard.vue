@@ -16,6 +16,7 @@ import SparkStatCard from '../cards/SparkStatCard.vue';
 import StatCard from '../cards/StatCard.vue';
 import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
+import { LOYALTY, loyaltyNote, USERS_COLORS, USERS_SECTIONS } from '../../lib/users';
 import { bytes, compact, dayLabel, integer, monthLabel, percent, shiftMonth } from '../../lib/format';
 import { storageForRange } from '../../lib/storage';
 import { GALAXY_ACCENT, GALAXY_PRIMARY, INSET_MAX_MONTHS } from '../../lib/echarts';
@@ -159,16 +160,6 @@ function shareChange(numerator: MetricKey, denominator: MetricKey) {
 // absolute value rather than becoming a delta.
 const toolsInstalled = computed(() => latest(rows.value, 'tool_installs'));
 
-// Bright Galaxy hues, one per group: cyan for registrations, gold and orange
-// for engaged users. Each trend line is a darker shade of its group's hue.
-const USERS_COLORS = {
-  registrations: GALAXY_ACCENT,
-  registrationsTrend: '#0b6f80',
-  returning: '#ffc82c',
-  new: '#f4761f',
-  unsplit: '#ffe38a',
-  engagedTrend: '#9a4a07',
-};
 
 // Months with the gxrdb split show new and returning accounts; other months
 // keep the legacy engaged count as one unsplit bar.
@@ -196,14 +187,6 @@ const registrationBars = computed(() =>
     : [],
 );
 
-const USERS_SECTIONS = [
-  { title: 'Registrations', series: ['New registrations', 'Registrations, 12-month trend'] },
-  {
-    title: 'Engaged users',
-    series: ['Returning users', 'New users', 'Engaged users', 'Engaged users (no split)', 'Engaged users, 12-month trend'],
-    total: { name: 'All engaged users', of: ['Returning users', 'New users', 'Engaged users (no split)'] },
-  },
-];
 
 const jobsSubtitle = computed(() =>
   [
@@ -237,23 +220,13 @@ const failuresCaption = computed(() =>
     : `${failureCaption.value}; new users: of all their jobs`,
 );
 
-// Loyalty: accounts registered at least `months` before the month's end that
-// ran a job in the trailing `window` months, which lengthens with the age.
-const LOYALTY: { key: MetricKey; months: number; age: string; window: number; color: string }[] = [
-  { key: 'loyal_6m', months: 6, age: '6+ months', window: 1, color: '#a3d3a6' },
-  { key: 'loyal_12m', months: 12, age: '1+ year', window: 3, color: '#7cbf81' },
-  { key: 'loyal_24m', months: 24, age: '2+ years', window: 3, color: '#5ba85f' },
-  { key: 'loyal_36m', months: 36, age: '3+ years', window: 6, color: '#418c49' },
-  { key: 'loyal_60m', months: 60, age: '5+ years', window: 6, color: '#2f6f3a' },
-  { key: 'loyal_120m', months: 120, age: '10+ years', window: 12, color: '#1f4f29' },
-];
 const loyalty = computed(() => {
   const entries = LOYALTY.flatMap(({ key, age, window }) => {
     const entry = newestWithYearChange(props.snapshot.months, rows.value, key);
     if (!entry) return [];
     return [{
       label: age,
-      note: window === 1 ? 'last month' : `last ${window} mo`,
+      note: loyaltyNote(window),
       value: entry.value,
       display: compact(entry.value),
       change: entry.change,

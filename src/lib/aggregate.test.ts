@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { headlineTotal, networkAverage, networkPriorSeries, networkSeries, networkTotal, mixedMonths, pooledShare, seriesByServer, storageTotal, unifiedMonths } from './aggregate';
+import {
+  headlineTotal,
+  networkAverage,
+  networkEngagedSplit,
+  networkPriorSeries,
+  networkRetention,
+  networkSeries,
+  networkTotal,
+  networkYearChange,
+  mixedMonths,
+  pooledShare,
+  seriesByServer,
+  storageTotal,
+  unifiedMonths,
+} from './aggregate';
 import type { AggregateInput } from './aggregate';
 import type { MonthRecord, ServerEntry } from './types';
 
@@ -161,5 +175,42 @@ describe('networkPriorSeries', () => {
     ];
     expect(networkPriorSeries(yearly, ['2026-02'], 'total_registered')).toEqual([90]);
     expect(networkPriorSeries(inputs, ['2026-02'], 'total_registered')).toEqual([null]);
+  });
+});
+
+describe('network engaged users', () => {
+  const engagement = (fields: Record<string, number | null>) => ({
+    engaged_new: null, engaged_returning: null, engaged_12m: null, active_1_month: null, active_2_3_months: null,
+    active_4_6_months: null, active_7_12_months: null, retained_12m: null, loyal_6m: null, loyal_12m: null,
+    loyal_24m: null, loyal_36m: null, loyal_60m: null, loyal_120m: null, ...fields,
+  });
+  const at = (month: string, engaged: number | null, fields: Record<string, number | null> | null = null): MonthRecord => ({
+    ...record(month, null),
+    users: { total_registered: null, new_registrations: null, engaged, engaged_day_plus: null, new_engaged_day_plus: null },
+    ...(fields ? { engagement: engagement(fields) } : {}),
+  });
+  const servers: AggregateInput[] = [
+    { ...inputs[0], snapshot: { ...inputs[0].snapshot, months: [
+      at('2025-02', 90, { engaged_new: 10, engaged_returning: 70, engaged_12m: 400, loyal_6m: 30 }),
+      at('2026-02', 100, { engaged_new: 20, engaged_returning: 75, retained_12m: 100, loyal_6m: 45 }),
+    ] } },
+    { ...inputs[1], snapshot: { ...inputs[1].snapshot, months: [at('2026-02', 40, { loyal_6m: 5 })] } },
+  ];
+
+  it('splits servers that report new and returning accounts and keeps the rest unsplit', () => {
+    expect(networkEngagedSplit(servers, ['2026-02', '2026-03'])).toEqual({
+      returning: [75, null],
+      new: [20, null],
+      unsplit: [40, null],
+    });
+  });
+
+  it('compares a year back over only the servers present in both years', () => {
+    expect(networkYearChange(servers, '2026-02', 'loyal_6m')).toBeCloseTo(50);
+  });
+
+  it('pools retention over servers reporting both counts', () => {
+    expect(networkRetention(servers, '2026-02')).toEqual({ share: 25, retained: 100, base: 400 });
+    expect(networkRetention(servers, '2026-03')).toBeNull();
   });
 });
