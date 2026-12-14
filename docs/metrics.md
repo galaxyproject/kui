@@ -133,18 +133,26 @@ the overall engaged count. Subtract it from that count to obtain returning
 engaged accounts over matched coverage. Missing registration coverage makes the
 split incomplete. Fleet sums count site accounts, not unique people.
 
-## Engaged accounts over longer periods
+## Long-standing and returning accounts
 
-`engaged_6m` through `engaged_120m` count distinct site accounts that created at
-least one job, by the same activity definition, in the trailing 6, 12, 24, 36,
-60 or 120 UTC months ending with the month. They cannot be summed from monthly
-counts, since an account active in several months counts once. A window that
-reaches back before a site's collected activity is null.
+`engaged_12m` counts distinct site accounts that created at least one job, by
+the same activity definition, in the trailing 12 UTC months ending with the
+month. It cannot be summed from monthly counts, since an account active in
+several months counts once. Those accounts are also split by how many of the
+months they were active: 1, 2–3, 4–6 or 7–12. 12-month retention is
+`retained_12m`, the accounts active in both the trailing 12 months and the 12
+before them, divided by `engaged_12m` a year earlier.
 
-The trailing 12 months' accounts are also split by how many of those months
-they were active: 1, 2–3, 4–6 or 7–12. 12-month retention is `retained_12m`,
-the accounts active in both the trailing 12 months and the 12 before them,
-divided by `engaged_12m` a year earlier.
+`loyal_6m` through `loyal_120m` measure loyalty: accounts registered at least
+6, 12, 24, 36, 60 or 120 months before the month's end that created a job in
+the trailing 1, 3, 3, 6, 6 or 12 months. The recent period is about a tenth of
+the tenure, so a long-standing user need not be active every month. Counts with
+different recent periods are not nested, so a longer tenure can show more
+accounts than a shorter one.
+
+A trailing count whose period reaches back before a site's collected activity
+is null, and so is a loyalty count whose age is longer than the site's oldest
+account: a two-year-old site has no 3-, 5- or 10-year figures.
 
 ## Tool rankings
 

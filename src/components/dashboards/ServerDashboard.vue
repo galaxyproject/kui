@@ -190,34 +190,41 @@ const outcomeBars = computed(() => [
   { name: 'Failed (no breakdown)', values: outcomes.value.unclassified, color: '#f2a7cb' },
 ]);
 
-// Engagement over longer periods: distinct accounts that ran a job in the
-// trailing window, so a user active every month counts once.
-const REACH: { key: MetricKey; label: string; color: string }[] = [
-  { key: 'engaged_6m', label: '6 months', color: '#a3d3a6' },
-  { key: 'engaged_12m', label: '12 months', color: '#7cbf81' },
-  { key: 'engaged_24m', label: '2 years', color: '#5ba85f' },
-  { key: 'engaged_36m', label: '3 years', color: '#418c49' },
-  { key: 'engaged_60m', label: '5 years', color: '#2f6f3a' },
-  { key: 'engaged_120m', label: '10 years', color: '#1f4f29' },
+// Loyalty: accounts registered at least `months` before the month's end that
+// ran a job in the trailing `window` months, which lengthens with the age.
+const LOYALTY: { key: MetricKey; months: number; age: string; window: number; color: string }[] = [
+  { key: 'loyal_6m', months: 6, age: '6+ months', window: 1, color: '#a3d3a6' },
+  { key: 'loyal_12m', months: 12, age: '1+ year', window: 3, color: '#7cbf81' },
+  { key: 'loyal_24m', months: 24, age: '2+ years', window: 3, color: '#5ba85f' },
+  { key: 'loyal_36m', months: 36, age: '3+ years', window: 6, color: '#418c49' },
+  { key: 'loyal_60m', months: 60, age: '5+ years', window: 6, color: '#2f6f3a' },
+  { key: 'loyal_120m', months: 120, age: '10+ years', window: 12, color: '#1f4f29' },
 ];
-const hasReach = has('engaged_6m');
-const reachCards = computed(() =>
-  REACH.flatMap(({ key, label }) => {
+const activeIn = (window: number, month: string) =>
+  window === 1 ? `ran a job in ${monthLabel(month)}` : `ran a job in the ${window} months to ${monthLabel(month)}`;
+const hasLoyalty = has('loyal_6m');
+const loyaltyCards = computed(() =>
+  LOYALTY.flatMap(({ key, months, age, window }) => {
     const entry = newestWithYearChange(props.snapshot.months, rows.value, key);
     if (!entry) return [];
     return [{
-      label: `Engaged in the last ${label}`,
+      label: `Accounts ${age} old`,
       value: compact(entry.value),
-      caption: `accounts, to ${monthLabel(entry.month)}`,
+      caption: `registered by ${monthLabel(shiftMonth(entry.month, -months))}; ${activeIn(window, entry.month)}`,
       change: entry.change === null ? null : { percent: entry.change, label: `vs ${monthLabel(entry.priorMonth)}` },
     }];
   }),
 );
-const reachLines = computed(() =>
-  REACH.map(({ key, label, color }) => ({ name: `Last ${label}`, values: series(rows.value, key), color })).filter(
-    (line) => line.values.some((value) => value !== null),
-  ),
+const LOYALTY_COLUMNS = ['', 'sm:grid-cols-1', 'sm:grid-cols-2', 'sm:grid-cols-3', 'sm:grid-cols-2 xl:grid-cols-4', 'sm:grid-cols-3 xl:grid-cols-5', 'sm:grid-cols-3 xl:grid-cols-6'];
+const loyaltyColumns = computed(() => LOYALTY_COLUMNS[loyaltyCards.value.length]);
+const loyaltyLines = computed(() =>
+  LOYALTY.map(({ key, age, window, color }) => ({
+    name: `${age} old, active ${window === 1 ? 'that month' : `within ${window} months`}`,
+    values: series(rows.value, key),
+    color,
+  })).filter((line) => line.values.some((value) => value !== null)),
 );
+const hasHabits = has('engaged_12m');
 // Most regular at the bottom of each bar.
 const habitBars = computed(() => [
   { name: '7–12 months', values: series(rows.value, 'active_7_12_months'), color: '#1f4f29' },
@@ -348,7 +355,7 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
     </section>
 
     <!-- Users -->
-    <section v-if="hasUsers || hasReach">
+    <section v-if="hasUsers || hasLoyalty || hasHabits">
       <h2 class="section-heading">
         Users
         <span class="text-sm font-normal text-galaxy-muted">(engaged = ran a job)</span>
@@ -401,37 +408,39 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
         </div>
       </div>
 
-      <template v-if="hasReach">
-        <h3 :class="['mb-4 text-lg font-bold', hasUsers ? 'mt-10' : '']">Engaged users over longer periods</h3>
-        <div class="grid gap-6 sm:grid-cols-3 xl:grid-cols-6">
-          <StatCard
-            v-for="card in reachCards"
-            :key="card.label"
-            :label="card.label"
-            :value="card.value"
-            :caption="card.caption"
-            :change="card.change"
-            size="md"
-          />
-        </div>
-        <div class="mt-6 grid gap-6 lg:grid-cols-3">
-          <ChartCard
-            class="lg:col-span-2"
-            title="Accounts that ran a job in the trailing period"
-            subtitle="each account counts once per period; imported jobs not counted"
-          >
-            <LineChart :months="months" :lines="reachLines" height="h-80" />
-          </ChartCard>
-          <div class="grid content-start gap-6">
+      <template v-if="hasLoyalty || hasHabits">
+        <h3 :class="['mb-4 text-lg font-bold', hasUsers ? 'mt-10' : '']">Long-standing users</h3>
+        <template v-if="hasLoyalty">
+          <div :class="['grid gap-6', loyaltyColumns]">
             <StatCard
-              label="12-month retention"
-              :value="percent(retention?.value)"
-              :caption="retentionCaption"
+              v-for="card in loyaltyCards"
+              :key="card.label"
+              :label="card.label"
+              :value="card.value"
+              :caption="card.caption"
+              :change="card.change"
               size="md"
             />
           </div>
-        </div>
-        <div class="mt-6 grid gap-6 lg:grid-cols-3">
+          <div class="mt-6 grid gap-6 lg:grid-cols-3">
+            <ChartCard
+              :class="retention ? 'lg:col-span-2' : 'lg:col-span-3'"
+              title="Active accounts by account age"
+              subtitle="age at each month's end; each line counts accounts that ran a job within the stated months up to then"
+            >
+              <LineChart :months="months" :lines="loyaltyLines" height="h-80" />
+            </ChartCard>
+            <div v-if="retention" class="grid content-start gap-6">
+              <StatCard
+                label="12-month retention"
+                :value="percent(retention.value)"
+                :caption="retentionCaption"
+                size="md"
+              />
+            </div>
+          </div>
+        </template>
+        <div v-if="hasHabits" :class="['grid gap-6 lg:grid-cols-3', hasLoyalty ? 'mt-6' : '']">
           <ChartCard
             class="lg:col-span-2"
             title="Last year's engaged accounts by months active"

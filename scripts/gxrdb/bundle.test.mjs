@@ -157,13 +157,16 @@ test('engagement combines activity and job facts at the activity end and needs b
   assert.match(sql,/IF\(@engagement_collected AND m\.month>=DATE_TRUNC\(DATE\(TIMESTAMP\(@activity_floor\)\),MONTH\)\s+AND m\.month<DATE_TRUNC\(DATE\(TIMESTAMP\(@cutoff\)\),MONTH\),'complete','collecting'\)/);
 });
 
-test('trailing engagement windows stay null until collected activity covers them',()=>{
+test('trailing engagement counts stay null until collected activity covers their window, and loyalty until accounts are old enough',()=>{
   const sql=rebuildSQL(c,{cutoff:'2026-12-01T00:00:00Z'});
-  for (const months of [6,12,24,36,60,120])
-    assert.match(sql,new RegExp(`IF\\(DATE_SUB\\(m\\.month,INTERVAL ${months-1} MONTH\\)>=DATE_TRUNC\\(DATE\\(TIMESTAMP\\(@activity_floor\\)\\),MONTH\\),r\\.engaged_${months}m,NULL\\)`));
-  for (const column of ['active_1_month','active_2_3_months','active_4_6_months','active_7_12_months'])
-    assert.match(sql,new RegExp(`IF\\(DATE_SUB\\(m\\.month,INTERVAL 11 MONTH\\)>=[^,]+,MONTH\\),h\\.${column},NULL\\)`));
-  assert.match(sql,/IF\(DATE_SUB\(m\.month,INTERVAL 23 MONTH\)>=[^,]+,MONTH\),h\.retained_12m,NULL\)/);
+  const covered=(months,column)=>new RegExp(`IF\\(DATE_SUB\\(m\\.month,INTERVAL ${months-1} MONTH\\)>=DATE_TRUNC\\(DATE\\(TIMESTAMP\\(@activity_floor\\)\\),MONTH\\),h\\.${column},NULL\\)`);
+  for (const column of ['engaged_12m','active_1_month','active_2_3_months','active_4_6_months','active_7_12_months'])
+    assert.match(sql,covered(12,column));
+  assert.match(sql,covered(24,'retained_12m'));
+  for (const [tenure,window] of [[6,1],[12,3],[24,3],[36,6],[60,6],[120,12]]) {
+    assert.match(sql,new RegExp(`IF\\(DATE_SUB\\(m\\.month,INTERVAL ${window-1} MONTH\\)>=[^,]+,MONTH\\) AND f\\.registered<DATE_SUB\\(m\\.month,INTERVAL ${tenure-1} MONTH\\),h\\.loyal_${tenure}m,NULL\\)`));
+    assert.match(sql,new RegExp(`COUNTIF\\(idle_months<${window} AND DATE\\(u\\.create_time\\)<DATE_SUB\\(r\\.month,INTERVAL ${tenure-1} MONTH\\)\\) AS loyal_${tenure}m`));
+  }
 });
 
 test('job outcomes need state history and evidence collected, and new users need every account',()=>{

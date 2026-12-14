@@ -24,17 +24,18 @@ export type MetricKey =
   | 'allocated_core_hours'
   | 'engaged_new'
   | 'engaged_returning'
-  | 'engaged_6m'
   | 'engaged_12m'
-  | 'engaged_24m'
-  | 'engaged_36m'
-  | 'engaged_60m'
-  | 'engaged_120m'
   | 'active_1_month'
   | 'active_2_3_months'
   | 'active_4_6_months'
   | 'active_7_12_months'
   | 'retained_12m'
+  | 'loyal_6m'
+  | 'loyal_12m'
+  | 'loyal_24m'
+  | 'loyal_36m'
+  | 'loyal_60m'
+  | 'loyal_120m'
   | 'finished_jobs'
   | 'tool_error_jobs'
   | 'run_failed_jobs'
@@ -62,17 +63,18 @@ const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'enga
   allocated_core_hours: 'compute',
   engaged_new: 'engagement',
   engaged_returning: 'engagement',
-  engaged_6m: 'engagement',
   engaged_12m: 'engagement',
-  engaged_24m: 'engagement',
-  engaged_36m: 'engagement',
-  engaged_60m: 'engagement',
-  engaged_120m: 'engagement',
   active_1_month: 'engagement',
   active_2_3_months: 'engagement',
   active_4_6_months: 'engagement',
   active_7_12_months: 'engagement',
   retained_12m: 'engagement',
+  loyal_6m: 'engagement',
+  loyal_12m: 'engagement',
+  loyal_24m: 'engagement',
+  loyal_36m: 'engagement',
+  loyal_60m: 'engagement',
+  loyal_120m: 'engagement',
   finished_jobs: 'outcomes',
   tool_error_jobs: 'outcomes',
   run_failed_jobs: 'outcomes',

@@ -237,12 +237,15 @@ activity bundle as `activityFloor`) to the month before the source cutoff, and
 users are complete for the current cycle's target. The dashboard reads complete
 months only; the table is rebuilt whenever a processing run applies bundles.
 Each month also carries trailing-window counts over the same accounts:
-`engaged_6m` to `engaged_120m` (distinct accounts with a job in the 6, 12, 24,
-36, 60 or 120 months ending with it), the trailing 12 months' accounts by how
-many of those months they were active (`active_1_month` to
-`active_7_12_months`, which add up to `engaged_12m`), and `retained_12m`, the
-accounts among them also active in the 12 months before. A value is null while
-its window reaches back before the activity floor's month.
+`engaged_12m` (distinct accounts with a job in the 12 months ending with it),
+those accounts by how many of the months they were active (`active_1_month` to
+`active_7_12_months`, which add up to `engaged_12m`), `retained_12m`, the
+accounts among them also active in the 12 months before, and `loyal_6m` to
+`loyal_120m` (accounts registered at least 6 to 120 months before the month's
+end with a job in a trailing 1 to 12 months, set by `LOYALTY` in
+`scripts/gxrdb/schema.mjs`). A value is null while its window reaches back
+before the activity floor's month; a loyalty count is also null while its age
+exceeds the server's oldest account.
 
 `monthly_outcomes` counts, per creation month, finished jobs (neither copied
 nor imported, settled, not deleted by the user) and splits the errored ones:

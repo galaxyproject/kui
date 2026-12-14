@@ -33,12 +33,7 @@ export interface UsageMetrics {
 export interface EngagementMetrics {
   engaged_new: number | null;
   engaged_returning: number | null;
-  engaged_6m: number | null;
   engaged_12m: number | null;
-  engaged_24m: number | null;
-  engaged_36m: number | null;
-  engaged_60m: number | null;
-  engaged_120m: number | null;
   /** The trailing 12 months' accounts by how many of those months they were
    *  active; the four add up to `engaged_12m`. */
   active_1_month: number | null;
@@ -48,6 +43,15 @@ export interface EngagementMetrics {
   /** Accounts active in the trailing 12 months that were also active in the
    *  12 months before them. */
   retained_12m: number | null;
+  /** Accounts registered at least 6, 12, 24, 36, 60 or 120 months before the
+   *  month's end that ran a job in the trailing 1, 3, 3, 6, 6 or 12 months;
+   *  also null while the age exceeds the server's oldest account. */
+  loyal_6m: number | null;
+  loyal_12m: number | null;
+  loyal_24m: number | null;
+  loyal_36m: number | null;
+  loyal_60m: number | null;
+  loyal_120m: number | null;
 }
 
 /** Finished jobs of the month (neither copied nor imported, not deleted by

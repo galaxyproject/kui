@@ -132,17 +132,18 @@ describe('newestWithYearChange', () => {
 });
 
 const NO_WINDOWS = {
-  engaged_6m: null,
   engaged_12m: null,
-  engaged_24m: null,
-  engaged_36m: null,
-  engaged_60m: null,
-  engaged_120m: null,
   active_1_month: null,
   active_2_3_months: null,
   active_4_6_months: null,
   active_7_12_months: null,
   retained_12m: null,
+  loyal_6m: null,
+  loyal_12m: null,
+  loyal_24m: null,
+  loyal_36m: null,
+  loyal_60m: null,
+  loyal_120m: null,
 };
 
 describe('engagedShare', () => {

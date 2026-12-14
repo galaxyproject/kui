@@ -103,8 +103,8 @@ async function fetchCompute(bq, gxrdb) {
   );
 }
 
-const ENGAGEMENT_COLUMNS = ['engaged_6m', 'engaged_12m', 'engaged_24m', 'engaged_36m', 'engaged_60m', 'engaged_120m',
-  'active_1_month', 'active_2_3_months', 'active_4_6_months', 'active_7_12_months', 'retained_12m'];
+const ENGAGEMENT_COLUMNS = ['engaged_12m', 'active_1_month', 'active_2_3_months', 'active_4_6_months', 'active_7_12_months',
+  'retained_12m', 'loyal_6m', 'loyal_12m', 'loyal_24m', 'loyal_36m', 'loyal_60m', 'loyal_120m'];
 
 async function fetchEngagement(bq, gxrdb) {
   const [rows] = await bq.query({

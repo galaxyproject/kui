@@ -37,17 +37,18 @@ const accountCount = z.number().int().nonnegative().nullable();
 export const engagementMetricsSchema = z.object({
   engaged_new: accountCount,
   engaged_returning: accountCount,
-  engaged_6m: accountCount,
   engaged_12m: accountCount,
-  engaged_24m: accountCount,
-  engaged_36m: accountCount,
-  engaged_60m: accountCount,
-  engaged_120m: accountCount,
   active_1_month: accountCount,
   active_2_3_months: accountCount,
   active_4_6_months: accountCount,
   active_7_12_months: accountCount,
   retained_12m: accountCount,
+  loyal_6m: accountCount,
+  loyal_12m: accountCount,
+  loyal_24m: accountCount,
+  loyal_36m: accountCount,
+  loyal_60m: accountCount,
+  loyal_120m: accountCount,
 });
 
 const jobCount = z.number().int().nonnegative().nullable();

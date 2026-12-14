@@ -1,7 +1,12 @@
 import { readJson, isMain } from './lib.mjs';
 
 const types = { uuid: 'STRING', string: 'STRING', int64: 'INTEGER', utc_timestamp: 'TIMESTAMP', utc_date: 'DATE', boolean: 'BOOLEAN', decimal_text: 'STRING', json_array_text: 'STRING' };
-export const ENGAGEMENT_WINDOWS = [6, 12, 24, 36, 60, 120];
+// Months since registration, and the trailing months in which an account
+// must have run a job to count, about a tenth of the tenure.
+export const LOYALTY = [
+  { tenure: 6, window: 1 }, { tenure: 12, window: 3 }, { tenure: 24, window: 3 },
+  { tenure: 36, window: 6 }, { tenure: 60, window: 6 }, { tenure: 120, window: 12 },
+];
 const field = (name, type, required = false) => ({ name, type, mode: required ? 'REQUIRED' : 'NULLABLE' });
 export function definitions(contract) {
   const out = { contractVersion: contract.contractVersion, tables: {} };
@@ -91,12 +96,14 @@ export function definitions(contract) {
     field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('activity_month', 'DATE', true),
     field('engaged', 'INTEGER', true), field('engaged_new', 'INTEGER', true), field('status', 'STRING', true),
     field('revision_id', 'STRING', true),
-    // Distinct accounts active in the trailing window ending with the month;
-    // null while the window reaches back before collected activity.
-    ...ENGAGEMENT_WINDOWS.map(months => field(`engaged_${months}m`, 'INTEGER')),
-    // The trailing 12 months' accounts by how many of those months they were
-    // active, and how many of them were also active in the 12 months before.
-    ...['active_1_month', 'active_2_3_months', 'active_4_6_months', 'active_7_12_months', 'retained_12m'].map(name => field(name, 'INTEGER')),
+    // Distinct accounts active in the trailing 12 months, those accounts by
+    // how many of the months they were active, and how many of them were also
+    // active in the 12 months before. Trailing counts are null while their
+    // window reaches back before collected activity.
+    ...['engaged_12m', 'active_1_month', 'active_2_3_months', 'active_4_6_months', 'active_7_12_months', 'retained_12m'].map(name => field(name, 'INTEGER')),
+    // Accounts registered at least `tenure` months before the month's end that
+    // ran a job in the trailing `window` months (see LOYALTY).
+    ...LOYALTY.map(({ tenure }) => field(`loyal_${tenure}m`, 'INTEGER')),
   ] }, clustering: { fields: ['server_id', 'source_epoch'] } };
   // Finished jobs per creation month (neither copied nor imported, settled,
   // not deleted by the user) and how the failed ones failed.
