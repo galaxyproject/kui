@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import ChangeChip from './ChangeChip.vue';
 import Sparkline from '../charts/Sparkline.vue';
 import type { Series } from '../../lib/metrics';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     label: string;
     /** Related figures side by side, e.g. a monthly average and a total. */
@@ -17,6 +18,16 @@ withDefaults(
   }>(),
   { caption: '', change: null, placeholder: false, trend: null },
 );
+
+// Months before the first value or after the last would only draw blank
+// space; gaps between values stay, as they are real gaps.
+const trimmed = computed(() => {
+  if (!props.trend) return null;
+  const present = props.trend.values.flatMap((value, i) => (value === null ? [] : [i]));
+  if (!present.length) return null;
+  const [first, last] = [present[0], present[present.length - 1] + 1];
+  return { ...props.trend, months: props.trend.months.slice(first, last), values: props.trend.values.slice(first, last) };
+});
 </script>
 
 <template>
@@ -34,10 +45,10 @@ withDefaults(
       </div>
     </div>
     <Sparkline
-      v-if="trend && trend.values.some((value) => value !== null)"
-      :months="trend.months"
-      :values="trend.values"
-      v-bind="{ ...(trend.format ? { format: trend.format } : {}), ...(trend.color ? { color: trend.color } : {}) }"
+      v-if="trimmed"
+      :months="trimmed.months"
+      :values="trimmed.values"
+      v-bind="{ ...(trimmed.format ? { format: trimmed.format } : {}), ...(trimmed.color ? { color: trimmed.color } : {}) }"
     />
     <div v-if="caption" class="text-xs text-galaxy-muted">{{ caption }}</div>
     <ChangeChip v-if="change" :percent="change.percent" :label="change.label" />

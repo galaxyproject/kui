@@ -13,7 +13,7 @@ import TopToolsCard from '../cards/TopToolsCard.vue';
 import { GALAXY_PRIMARY, INSET_MAX_MONTHS } from '../../lib/echarts';
 import { useMonthRange } from '../../lib/useMonthRange';
 import { LOYALTY, loyaltyNote, USERS_COLORS, USERS_SECTIONS } from '../../lib/users';
-import { bytes, compact, dayLabel, monthLabel, percent, shiftMonth } from '../../lib/format';
+import { bytes, compact, dayLabel, monthLabel, monthSpanNumeric, percent, shiftMonth } from '../../lib/format';
 import { withBase } from '../../lib/paths';
 import { storageForRange } from '../../lib/storage';
 import {
@@ -227,14 +227,14 @@ const retention = computed(() => {
   const month = [...months.value].reverse().find((m) => networkRetention(props.inputs, m)) ?? null;
   if (!month) return null;
   const now = networkRetention(props.inputs, month)!;
-  const yearBefore = shiftMonth(month, YEAR);
-  const period = (end: string) => `${monthLabel(shiftMonth(end, -11))}–${monthLabel(end)}`;
+  const covered = months.value.filter((_, i) => retentionInRange.value[i] !== null);
   return {
     month,
     share: now.share,
     average: average(retentionInRange.value),
+    averageLabel: `Avg ${monthSpanNumeric(covered[0], covered[covered.length - 1])}`,
     caption: caption(
-      `Of the ${compact(now.base)} accounts that ran a job in ${period(yearBefore)}, ${compact(now.retained)} ran one again in ${period(month)}`,
+      `Share of last year's users who came back this year. ${monthLabel(month)}: ${compact(now.retained)} of ${compact(now.base)}`,
       missingNote('retained_12m'),
     ),
   };
@@ -423,10 +423,10 @@ const contentTotals = computed(() =>
           />
           <InsetStatCard
             v-if="retention"
-            label="12-month retention"
+            label="User retention"
             :insets="[
-              { label: monthLabel(retention.month), value: percent(retention.share) },
-              { label: 'Range average', value: percent(retention.average) },
+              { label: `YoY, ${monthLabel(retention.month)}`, value: percent(retention.share) },
+              { label: retention.averageLabel, value: percent(retention.average) },
             ]"
             :trend="{ months, values: retentionInRange, format: percent, color: USERS_COLORS.new }"
             :caption="retention.caption"

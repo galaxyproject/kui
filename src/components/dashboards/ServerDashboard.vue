@@ -17,7 +17,7 @@ import StatCard from '../cards/StatCard.vue';
 import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
 import { LOYALTY, loyaltyNote, USERS_COLORS, USERS_SECTIONS } from '../../lib/users';
-import { bytes, compact, dayLabel, integer, monthLabel, percent, shiftMonth } from '../../lib/format';
+import { bytes, compact, dayLabel, integer, monthLabel, monthSpanNumeric, percent, shiftMonth } from '../../lib/format';
 import { storageForRange } from '../../lib/storage';
 import { GALAXY_ACCENT, GALAXY_PRIMARY, INSET_MAX_MONTHS } from '../../lib/echarts';
 import {
@@ -251,12 +251,16 @@ const retentionCaption = computed(() => {
   if (!retention.value) return '';
   const month = retention.value.month;
   const yearBefore = shiftMonth(month, YEAR);
-  const period = (end: string) => `${monthLabel(shiftMonth(end, -11))}–${monthLabel(end)}`;
   const [now] = recordsAt(props.snapshot.months, [month]);
   const [before] = recordsAt(props.snapshot.months, [yearBefore]);
   const base = before ? valueAt(before, 'engaged_12m') : null;
   const retained = now ? valueAt(now, 'retained_12m') : null;
-  return `Of the ${compact(base)} accounts that ran a job in ${period(yearBefore)}, ${compact(retained)} ran one again in ${period(month)}.`;
+  return `Share of last year's users who came back this year. ${monthLabel(month)}: ${compact(retained)} of ${compact(base)}.`;
+});
+// The months the average covers: those in range with a value.
+const retentionAverageLabel = computed(() => {
+  const covered = months.value.filter((_, i) => retentionInRange.value[i] !== null);
+  return covered.length ? `Avg ${monthSpanNumeric(covered[0], covered[covered.length - 1])}` : 'Avg';
 });
 
 // The headline strip: the newest month in range for each figure, compared
@@ -426,10 +430,10 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
           />
           <InsetStatCard
             v-if="retention"
-            label="12-month retention"
+            label="User retention"
             :insets="[
-              { label: monthLabel(retention.month), value: percent(retention.value) },
-              { label: 'Range average', value: percent(average(retentionInRange)) },
+              { label: `YoY, ${monthLabel(retention.month)}`, value: percent(retention.value) },
+              { label: retentionAverageLabel, value: percent(average(retentionInRange)) },
             ]"
             :trend="{ months, values: retentionInRange, format: percent, color: USERS_COLORS.new }"
             :caption="retentionCaption"

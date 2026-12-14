@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bytes, dayLabel, shiftMonth, signedPercent } from './format';
+import { bytes, dayLabel, shiftMonth, signedPercent, monthSpanNumeric } from './format';
 
 describe('bytes', () => {
   it('uses binary units', () => {
@@ -48,5 +48,13 @@ describe('signedPercent', () => {
   it('is an em dash when there is nothing to compare', () => {
     expect(signedPercent(null)).toBe('—');
     expect(signedPercent(Number.POSITIVE_INFINITY)).toBe('—');
+  });
+});
+
+describe('monthSpanNumeric', () => {
+  it('writes months as month/two-digit year', () => {
+    expect(monthSpanNumeric('2026-09', '2026-11')).toBe('9/26–11/26');
+    expect(monthSpanNumeric('2017-12', '2026-11')).toBe('12/17–11/26');
+    expect(monthSpanNumeric('2026-11', '2026-11')).toBe('11/26');
   });
 });

@@ -75,6 +75,13 @@ export function monthLabel(month: string): string {
   return `${MONTH_NAMES[Number(index) - 1]} ${year}`;
 }
 
+/** A span of months in compact numeric form, for tight labels:
+ *  '9/26–11/26', or a single '11/26'. */
+export function monthSpanNumeric(from: string, to: string): string {
+  const numeric = (month: string) => `${Number(month.slice(5, 7))}/${month.slice(2, 4)}`;
+  return from === to ? numeric(to) : `${numeric(from)}–${numeric(to)}`;
+}
+
 /** '2026-06' → 'Jun\n2026', for crowded category axes. */
 export function monthLabelShort(month: string): string {
   const [year, index] = month.split('-');

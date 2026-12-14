@@ -193,7 +193,8 @@ month. It cannot be summed from monthly counts, since an account active in
 several months counts once. Those accounts are also split by how many of the
 months they were active: 1, 2–3, 4–6 or 7–12. 12-month retention is
 `retained_12m`, the accounts active in both the trailing 12 months and the 12
-before them, divided by `engaged_12m` a year earlier.
+before them, divided by `engaged_12m` a year earlier. The dashboard calls it
+user retention and shows it for every month of the selected range.
 
 `loyal_6m` through `loyal_120m` measure loyalty: accounts registered at least
 6, 12, 24, 36, 60 or 120 months before the month's end that created a job in
