@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ChevronLeft, ChevronRight } from '@lucide/vue';
-import { monthLabel } from '../../lib/format';
-import { shiftRange, type MonthRange } from '../../lib/useMonthRange';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from '@lucide/vue';
+import MonthPicker from './MonthPicker.vue';
+import { rangeLength, shiftRange, type MonthRange } from '../../lib/useMonthRange';
 
 const props = defineProps<{
   months: string[];
@@ -40,13 +40,27 @@ function activePreset(monthsBack: number): boolean {
   return props.modelValue.from === start && props.modelValue.to === last.value;
 }
 
-// Moves the whole range a month at a time, keeping its length, so the
-// headline month can step back without editing both ends.
+// Moves the whole range, keeping its length: by a month, so the headline
+// month can step back, or by the range itself, to the previous year or
+// quarter. Either stops at the ends of the data.
+const length = computed(() => rangeLength(props.months, props.modelValue));
+const periodLabel = computed(() => `${length.value} month${length.value === 1 ? '' : 's'}`);
 const canShift = (step: number) => shiftRange(props.months, props.modelValue, step) !== null;
 function shift(step: number) {
   const shifted = shiftRange(props.months, props.modelValue, step);
   if (shifted) emit('update:modelValue', shifted);
 }
+
+const STEP_CLASS =
+  'rounded-md border border-galaxy-border bg-white p-1 text-galaxy-primary hover:bg-galaxy-bg disabled:cursor-not-allowed disabled:opacity-40';
+const backSteps = computed(() => [
+  { months: -length.value, icon: ChevronsLeft, label: `Shift range back ${periodLabel.value}` },
+  { months: -1, icon: ChevronLeft, label: 'Shift range back a month' },
+]);
+const forwardSteps = computed(() => [
+  { months: 1, icon: ChevronRight, label: 'Shift range forward a month' },
+  { months: length.value, icon: ChevronsRight, label: `Shift range forward ${periodLabel.value}` },
+]);
 
 function update(key: keyof MonthRange, value: string) {
   emit('update:modelValue', { ...props.modelValue, [key]: value });
@@ -55,53 +69,55 @@ function update(key: keyof MonthRange, value: string) {
 
 <template>
   <div class="flex flex-wrap items-center gap-3">
-    <button
-      type="button"
-      class="rounded-md border border-galaxy-border bg-white p-1 text-galaxy-primary hover:bg-galaxy-bg disabled:cursor-not-allowed disabled:opacity-40"
-      :disabled="!canShift(-1)"
-      aria-label="Shift range back a month"
-      title="Shift range back a month"
-      @click="shift(-1)"
-    >
-      <ChevronLeft class="size-4" aria-hidden="true" />
-    </button>
-    <div class="flex items-center gap-2">
-      <label class="text-sm text-galaxy-muted" for="range-from">From</label>
-      <select
-        id="range-from"
-        class="rounded-md border border-galaxy-border bg-white px-2 py-1 text-sm"
-        :value="modelValue.from"
-        @change="update('from', ($event.target as HTMLSelectElement).value)"
+    <div class="flex gap-1">
+      <button
+        v-for="step in backSteps"
+        :key="step.label"
+        type="button"
+        :class="STEP_CLASS"
+        :disabled="!canShift(step.months)"
+        :aria-label="step.label"
+        :title="step.label"
+        @click="shift(step.months)"
       >
-        <option v-for="month in fromOptions" :key="month" :value="month">
-          {{ monthLabel(month) }}
-        </option>
-      </select>
+        <component :is="step.icon" class="size-4" aria-hidden="true" />
+      </button>
     </div>
 
     <div class="flex items-center gap-2">
-      <label class="text-sm text-galaxy-muted" for="range-to">To</label>
-      <select
-        id="range-to"
-        class="rounded-md border border-galaxy-border bg-white px-2 py-1 text-sm"
-        :value="modelValue.to"
-        @change="update('to', ($event.target as HTMLSelectElement).value)"
-      >
-        <option v-for="month in toOptions" :key="month" :value="month">
-          {{ monthLabel(month) }}
-        </option>
-      </select>
+      <span id="range-from" class="text-sm text-galaxy-muted">From</span>
+      <MonthPicker
+        :model-value="modelValue.from"
+        :months="fromOptions"
+        labelledby="range-from"
+        @update:model-value="update('from', $event)"
+      />
     </div>
-    <button
-      type="button"
-      class="rounded-md border border-galaxy-border bg-white p-1 text-galaxy-primary hover:bg-galaxy-bg disabled:cursor-not-allowed disabled:opacity-40"
-      :disabled="!canShift(1)"
-      aria-label="Shift range forward a month"
-      title="Shift range forward a month"
-      @click="shift(1)"
-    >
-      <ChevronRight class="size-4" aria-hidden="true" />
-    </button>
+
+    <div class="flex items-center gap-2">
+      <span id="range-to" class="text-sm text-galaxy-muted">To</span>
+      <MonthPicker
+        :model-value="modelValue.to"
+        :months="toOptions"
+        labelledby="range-to"
+        @update:model-value="update('to', $event)"
+      />
+    </div>
+
+    <div class="flex gap-1">
+      <button
+        v-for="step in forwardSteps"
+        :key="step.label"
+        type="button"
+        :class="STEP_CLASS"
+        :disabled="!canShift(step.months)"
+        :aria-label="step.label"
+        :title="step.label"
+        @click="shift(step.months)"
+      >
+        <component :is="step.icon" class="size-4" aria-hidden="true" />
+      </button>
+    </div>
 
     <div class="flex gap-1">
       <button

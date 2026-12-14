@@ -10,13 +10,20 @@ function clamp(month: string | null, allMonths: string[], fallback: string): str
   return month;
 }
 
-/** The range moved `step` months along `allMonths`, keeping its length; null
- *  when that would run past either end. */
+/** The range moved up to `step` months along `allMonths`, keeping its length
+ *  and stopping at either end of the data; null when it cannot move at all. */
 export function shiftRange(allMonths: string[], range: MonthRange, step: number): MonthRange | null {
   const from = allMonths.indexOf(range.from);
   const to = allMonths.indexOf(range.to);
-  if (from < 0 || to < 0 || from + step < 0 || to + step >= allMonths.length) return null;
-  return { from: allMonths[from + step], to: allMonths[to + step] };
+  if (from < 0 || to < 0) return null;
+  const moved = Math.max(-from, Math.min(step, allMonths.length - 1 - to));
+  if (moved === 0) return null;
+  return { from: allMonths[from + moved], to: allMonths[to + moved] };
+}
+
+/** The range's length in months, counting both ends. */
+export function rangeLength(allMonths: string[], range: MonthRange): number {
+  return allMonths.indexOf(range.to) - allMonths.indexOf(range.from) + 1;
 }
 
 /** Date range shared by every chart on a page, seeded from `?from=&to=` so a
