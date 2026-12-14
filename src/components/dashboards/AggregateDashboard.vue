@@ -1,30 +1,43 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { ChevronRight } from '@lucide/vue';
 import DateRangePicker from '../controls/DateRangePicker.vue';
 import GroupedBarChart from '../charts/GroupedBarChart.vue';
 import StackedBarChart from '../charts/StackedBarChart.vue';
 import ChartCard from '../cards/ChartCard.vue';
+import InsetStatCard from '../cards/InsetStatCard.vue';
 import ServersTable from '../cards/ServersTable.vue';
 import StatCard from '../cards/StatCard.vue';
 import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
-import { bytes, compact, dayLabel, monthLabel, shiftMonth } from '../../lib/format';
+import { bytes, compact, dayLabel, monthLabel, percent, shiftMonth } from '../../lib/format';
 import { withBase } from '../../lib/paths';
 import { GALAXY_DARK } from '../../lib/echarts';
 import { storageForRange } from '../../lib/storage';
 import {
-  failureShareByServer,
   headlineTotal,
   mixedMonths,
+  networkAverage,
   networkPriorSeries,
   networkSeries,
+  networkTotal,
+  pooledShare,
   seriesByServer,
   storageTotal,
   unifiedMonths,
   type AggregateInput,
 } from '../../lib/aggregate';
-import { hasData, latest, percentChange, recordsAt, sliceRange, trailingAverage, valueAt, type MetricKey } from '../../lib/metrics';
+import {
+  hasData,
+  latest,
+  percentChange,
+  precedingWindow,
+  recordsAt,
+  sliceRange,
+  trailingAverage,
+  valueAt,
+  type MetricKey,
+} from '../../lib/metrics';
 
 const props = defineProps<{ inputs: AggregateInput[] }>();
 
@@ -163,7 +176,44 @@ const usersComparison = computed(() => {
   };
 });
 
-const failureShare = computed(() => failureShareByServer(props.inputs, months.value));
+// Range figures for the Jobs section. Each compares with the equally long
+// stretch before the range, over the servers with data in both, so a server
+// that started reporting in between does not read as growth.
+const priorMonths = computed(() => {
+  const window = precedingWindow(allMonths, range.value.from, range.value.to);
+  return window ? allMonths.filter((month) => month >= window.from && month <= window.to) : null;
+});
+function rangeChange(key: MetricKey, figure: (inputs: AggregateInput[], months: string[]) => number | null) {
+  const prior = priorMonths.value;
+  if (!prior) return null;
+  const both = props.inputs.filter(
+    ({ snapshot }) =>
+      hasData(recordsAt(snapshot.months, months.value), key) && hasData(recordsAt(snapshot.months, prior), key),
+  );
+  const change = percentChange(figure(both, months.value), figure(both, prior));
+  if (change === null) return null;
+  return { percent: change, label: `vs avg. ${monthLabel(prior[0])}–${monthLabel(prior[prior.length - 1])}` };
+}
+const averageChange = (key: MetricKey) => rangeChange(key, (inputs, m) => networkAverage(inputs, m, key));
+const shareChange = (numerator: MetricKey, denominator: MetricKey) =>
+  rangeChange(numerator, (inputs, m) => pooledShare(inputs, m, numerator, denominator));
+function missingNote(key: MetricKey) {
+  const missing = props.inputs.filter((input) => !reporting(key).includes(input)).map(({ server }) => server.shortName);
+  return missing.length ? `no data: ${missing.join(', ')}` : '';
+}
+const caption = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+
+const JOBS_METRICS = [
+  { key: 'month_jobs', label: 'Jobs' },
+  { key: 'allocated_core_hours', label: 'Core-hours' },
+] as const;
+const jobsMetric = ref<(typeof JOBS_METRICS)[number]['key']>('month_jobs');
+const jobsMetricOptions = computed(() =>
+  JOBS_METRICS.filter(({ key }) => key === 'month_jobs' || computeReporting.value.length),
+);
+const jobsChartInputs = computed(() =>
+  jobsMetric.value === 'allocated_core_hours' ? computeReporting.value : props.inputs,
+);
 
 function bars(seriesList: ReturnType<typeof seriesByServer>) {
   return seriesList.map((s) => ({ name: s.shortName, values: s.values, color: s.color }));
@@ -274,39 +324,112 @@ const contentTotals = computed(() =>
     <!-- Jobs and compute -->
     <section>
       <h2 class="section-heading">Jobs and compute</h2>
-      <div class="grid gap-6 xl:grid-cols-2">
-        <ChartCard title="Jobs per month">
-          <StackedBarChart :months="months" :bars="byServer('month_jobs')" :comparison="yearOverYear('month_jobs')" />
-        </ChartCard>
-        <ChartCard
+      <div class="grid gap-6 md:grid-cols-3">
+        <InsetStatCard
+          label="Jobs"
+          :insets="[
+            { label: 'Monthly average', value: compact(networkAverage(inputs, months, 'month_jobs')) },
+            { label: 'Total in range', value: compact(networkTotal(inputs, months, 'month_jobs')) },
+          ]"
+          :caption="caption('average: sum of each server\'s monthly average', missingNote('month_jobs'))"
+          :change="averageChange('month_jobs')"
+        />
+        <InsetStatCard
           v-if="computeReporting.length"
-          title="Allocated core-hours"
-          :subtitle="`runtime × allocated cores, by job creation month; ${reportingNote(computeReporting)}`"
+          label="Allocated core-hours"
+          :insets="[
+            { label: 'Monthly average', value: compact(networkAverage(inputs, months, 'allocated_core_hours')) },
+            { label: 'Total in range', value: compact(networkTotal(inputs, months, 'allocated_core_hours')) },
+          ]"
+          :caption="caption('runtime × allocated cores', missingNote('allocated_core_hours'))"
+          :change="averageChange('allocated_core_hours')"
+        />
+        <InsetStatCard
+          label="GPU jobs"
+          :insets="[
+            { label: 'Monthly average', value: '—' },
+            { label: 'Total in range', value: '—' },
+          ]"
+          caption="not collected yet: needs GPU job details from Galaxy"
+          placeholder
+        />
+      </div>
+      <div class="mt-6 grid gap-6 lg:grid-cols-3">
+        <ChartCard
+          class="lg:col-span-2"
+          :title="jobsMetric === 'month_jobs' ? 'Jobs per month' : 'Allocated core-hours per month'"
+          :subtitle="
+            jobsMetric === 'month_jobs'
+              ? 'by server'
+              : `runtime × allocated cores, by job creation month; ${reportingNote(computeReporting)}`
+          "
         >
+          <template v-if="jobsMetricOptions.length > 1" #actions>
+            <div class="flex rounded-md border border-galaxy-border text-xs" role="group" aria-label="Show">
+              <button
+                v-for="option in jobsMetricOptions"
+                :key="option.key"
+                type="button"
+                :aria-pressed="jobsMetric === option.key"
+                :class="[
+                  'px-3 py-1 first:rounded-l-md last:rounded-r-md',
+                  jobsMetric === option.key ? 'bg-galaxy-primary text-white' : 'text-galaxy-dark hover:bg-galaxy-bg',
+                ]"
+                @click="jobsMetric = option.key"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </template>
           <StackedBarChart
             :months="months"
-            :bars="byServer('allocated_core_hours', computeReporting)"
-            :comparison="yearOverYear('allocated_core_hours', computeReporting)"
+            :bars="byServer(jobsMetric, jobsChartInputs)"
+            :comparison="yearOverYear(jobsMetric, jobsChartInputs)"
+            height="h-[28rem]"
           />
         </ChartCard>
+        <!-- Rows stretch with the chart card, so both columns end together. -->
+        <div class="grid auto-rows-fr gap-6">
+          <InsetStatCard
+            label="Jobs by new users"
+            :insets="[
+              { label: 'Share of monthly jobs', value: percent(pooledShare(inputs, months, 'by_new_users', 'month_jobs')) },
+              { label: 'Total in range', value: compact(networkTotal(inputs, months, 'by_new_users', ['month_jobs'])) },
+            ]"
+            :caption="caption('accounts registered in the month they ran the job', missingNote('by_new_users'))"
+            :change="shareChange('by_new_users', 'month_jobs')"
+          />
+          <InsetStatCard
+            label="Jobs by new users engaged >1 day"
+            :insets="[
+              {
+                label: 'Share of monthly jobs',
+                value: percent(
+                  pooledShare(inputs, months, 'by_new_users_engaged_day_plus', 'month_jobs', ['by_new_users']),
+                ),
+              },
+              {
+                label: 'Total in range',
+                value: compact(
+                  networkTotal(inputs, months, 'by_new_users_engaged_day_plus', ['month_jobs', 'by_new_users']),
+                ),
+              },
+            ]"
+            :caption="
+              caption('new accounts that ran jobs on more than one day that month', missingNote('by_new_users_engaged_day_plus'))
+            "
+            :change="shareChange('by_new_users_engaged_day_plus', 'month_jobs')"
+          />
+          <InsetStatCard
+            label="Avg. failed jobs"
+            :insets="[
+              { label: 'All users', value: percent(pooledShare(inputs, months, 'errored', 'month_jobs')) },
+              { label: 'New users', value: percent(pooledShare(inputs, months, 'errored_by_new_users', 'by_new_users')) },
+            ]"
+            :caption="caption('of all jobs, as each server reports them monthly', missingNote('errored'))"
+          />
+        </div>
       </div>
-    </section>
-
-    <!-- Job outcomes -->
-    <section>
-      <h2 class="section-heading">Job outcomes</h2>
-      <ChartCard
-        title="Failed jobs per month"
-        subtitle="share of finished jobs where a server reports the breakdown (user-deleted jobs left out, so it reads higher), otherwise of all jobs; dashed lines: each server's range average"
-      >
-        <GroupedBarChart
-          :months="months"
-          :bars="bars(failureShare)"
-          :bar-averages="failureShare.map((s) => s.average)"
-          percent-axis
-          height="h-96"
-        />
-      </ChartCard>
     </section>
 
     <!-- Tools -->

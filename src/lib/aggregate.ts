@@ -4,8 +4,6 @@ import { storageForRange } from './storage';
 import {
   average,
   latest,
-  outcomeShares,
-  failureAverage,
   ratioSeries,
   valueAt,
   recordsAt,
@@ -173,18 +171,53 @@ export function storageTotal(inputs: AggregateInput[], to: string): StorageTotal
 
 /** Each server's failed-job share per month, by the same rule as its own
  *  page: the gxrdb breakdown summed where present, the legacy share otherwise. */
-export function failureShareByServer(inputs: AggregateInput[], months: string[]): ServerSeries[] {
-  return inputs.map(({ server, snapshot }) => {
-    const shares = outcomeShares(recordsAt(snapshot.months, months));
-    return {
-      id: server.id,
-      name: server.name,
-      shortName: server.shortName,
-      color: server.color,
-      values: shares.failed,
-      average: failureAverage(shares.failed, shares.finished).value,
-    };
-  });
+/** The network's monthly average: each server's mean over the months it
+ *  reported, summed, so a server whose newest months are not in yet does not
+ *  pull the figure down. Null when no server reported. */
+export function networkAverage(inputs: AggregateInput[], months: string[], key: MetricKey): number | null {
+  const averages = seriesByServer(inputs, months, key).flatMap((s) => (s.average === null ? [] : [s.average]));
+  return averages.length ? averages.reduce((total, value) => total + value, 0) : null;
+}
+
+/** Sums of `keys` over every server month that reports all of them, so
+ *  figures derived together cover the same months; null when none does. */
+function pooledSums(inputs: AggregateInput[], months: string[], keys: MetricKey[]): number[] | null {
+  const sums = keys.map(() => 0);
+  let any = false;
+  for (const { snapshot } of inputs) {
+    for (const record of recordsAt(snapshot.months, months)) {
+      const values = keys.map((key) => valueAt(record, key));
+      if (values.some((value) => value === null)) continue;
+      values.forEach((value, i) => (sums[i] += value!));
+      any = true;
+    }
+  }
+  return any ? sums : null;
+}
+
+/** `key` summed over the months, counting only server months that also report
+ *  every key in `alongside` (e.g. the denominator of a share shown with it). */
+export function networkTotal(
+  inputs: AggregateInput[],
+  months: string[],
+  key: MetricKey,
+  alongside: MetricKey[] = [],
+): number | null {
+  return pooledSums(inputs, months, [key, ...alongside])?.[0] ?? null;
+}
+
+/** `numerator` as a percentage of `denominator`, pooled over every server
+ *  month that reports both and every key in `alongside`, so larger servers
+ *  weigh in proportion. */
+export function pooledShare(
+  inputs: AggregateInput[],
+  months: string[],
+  numerator: MetricKey,
+  denominator: MetricKey,
+  alongside: MetricKey[] = [],
+): number | null {
+  const sums = pooledSums(inputs, months, [numerator, denominator, ...alongside]);
+  return sums && sums[1] > 0 ? (sums[0] / sums[1]) * 100 : null;
 }
 
 export function mixedMonths(total: HeadlineTotal): boolean {

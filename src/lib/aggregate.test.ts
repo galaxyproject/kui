@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { failureShareByServer, headlineTotal, networkPriorSeries, networkSeries, mixedMonths, seriesByServer, storageTotal, unifiedMonths } from './aggregate';
+import { headlineTotal, networkAverage, networkPriorSeries, networkSeries, networkTotal, mixedMonths, pooledShare, seriesByServer, storageTotal, unifiedMonths } from './aggregate';
 import type { AggregateInput } from './aggregate';
 import type { MonthRecord, ServerEntry } from './types';
 
@@ -113,13 +113,37 @@ describe('storageTotal', () => {
   });
 });
 
-describe('failureShareByServer', () => {
-  it('uses the legacy errored share where a server has no breakdown', () => {
-    const legacy: AggregateInput[] = [{
-      ...inputs[0],
-      snapshot: { ...inputs[0].snapshot, months: [{ ...record('2026-01', 1), jobs: { total_jobs: null, month_jobs: 200, by_new_users: null, by_new_users_engaged_day_plus: null, errored: 10, errored_by_new_users: null } }] },
-    }];
-    expect(failureShareByServer(legacy, ['2026-01'])[0].values).toEqual([5]);
+describe('network job figures', () => {
+  const jobs = (month: string, monthJobs: number | null, byNew: number | null): MonthRecord => ({
+    ...record(month, null),
+    jobs: { total_jobs: null, month_jobs: monthJobs, by_new_users: byNew, by_new_users_engaged_day_plus: null, errored: null, errored_by_new_users: null },
+  });
+  const lagging: AggregateInput[] = [
+    { ...inputs[0], snapshot: { ...inputs[0].snapshot, months: [jobs('2026-01', 100, 10), jobs('2026-02', 300, 30)] } },
+    { ...inputs[1], snapshot: { ...inputs[1].snapshot, months: [jobs('2026-01', 50, 20)] } },
+  ];
+  const range = ['2026-01', '2026-02'];
+
+  it('sums each server\'s own monthly average, so a lagging server is not halved', () => {
+    expect(networkAverage(lagging, range, 'month_jobs')).toBe(250);
+  });
+
+  it('totals everything reported in range', () => {
+    expect(networkTotal(lagging, range, 'month_jobs')).toBe(450);
+    expect(networkTotal(lagging, range, 'engaged')).toBeNull();
+  });
+
+  it('keeps a total to the server months that report its companion counts', () => {
+    expect(networkTotal(lagging, range, 'by_new_users', ['month_jobs'])).toBe(60);
+    const gap: AggregateInput[] = [
+      { ...lagging[0], snapshot: { ...lagging[0].snapshot, months: [jobs('2026-01', null, 10), jobs('2026-02', 300, 30)] } },
+    ];
+    expect(networkTotal(gap, range, 'by_new_users', ['month_jobs'])).toBe(30);
+  });
+
+  it('pools shares over server months that report both counts', () => {
+    expect(pooledShare(lagging, range, 'by_new_users', 'month_jobs')).toBeCloseTo((60 / 450) * 100);
+    expect(pooledShare(lagging, range, 'errored', 'month_jobs')).toBeNull();
   });
 });
 
