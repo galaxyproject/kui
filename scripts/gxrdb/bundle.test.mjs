@@ -154,7 +154,16 @@ test('engagement combines activity and job facts at the activity end and needs b
   assert.match(sql,/DELETE FROM `[^`]+\.monthly_engagement` WHERE server_id=@server AND source_epoch=@epoch;/);
   assert.match(sql,/fact_user_activity` WHERE [^)]*imported IS NOT TRUE/);
   assert.match(sql,/fact_jobs`\s+WHERE [^)]*imported IS NOT TRUE\s+AND job_id>IFNULL\(@activity_end,-1\)/);
-  assert.match(sql,/IF\(@engagement_collected AND a\.month>=DATE_TRUNC\(DATE\(TIMESTAMP\(@activity_floor\)\),MONTH\)\s+AND a\.month<DATE_TRUNC\(DATE\(TIMESTAMP\(@cutoff\)\),MONTH\),'complete','collecting'\)/);
+  assert.match(sql,/IF\(@engagement_collected AND m\.month>=DATE_TRUNC\(DATE\(TIMESTAMP\(@activity_floor\)\),MONTH\)\s+AND m\.month<DATE_TRUNC\(DATE\(TIMESTAMP\(@cutoff\)\),MONTH\),'complete','collecting'\)/);
+});
+
+test('trailing engagement windows stay null until collected activity covers them',()=>{
+  const sql=rebuildSQL(c,{cutoff:'2026-12-01T00:00:00Z'});
+  for (const months of [6,12,24,36,60,120])
+    assert.match(sql,new RegExp(`IF\\(DATE_SUB\\(m\\.month,INTERVAL ${months-1} MONTH\\)>=DATE_TRUNC\\(DATE\\(TIMESTAMP\\(@activity_floor\\)\\),MONTH\\),r\\.engaged_${months}m,NULL\\)`));
+  for (const column of ['active_1_month','active_2_3_months','active_4_6_months','active_7_12_months'])
+    assert.match(sql,new RegExp(`IF\\(DATE_SUB\\(m\\.month,INTERVAL 11 MONTH\\)>=[^,]+,MONTH\\),h\\.${column},NULL\\)`));
+  assert.match(sql,/IF\(DATE_SUB\(m\.month,INTERVAL 23 MONTH\)>=[^,]+,MONTH\),h\.retained_12m,NULL\)/);
 });
 
 test('job outcomes need state history and evidence collected, and new users need every account',()=>{

@@ -103,10 +103,13 @@ async function fetchCompute(bq, gxrdb) {
   );
 }
 
+const ENGAGEMENT_COLUMNS = ['engaged_6m', 'engaged_12m', 'engaged_24m', 'engaged_36m', 'engaged_60m', 'engaged_120m',
+  'active_1_month', 'active_2_3_months', 'active_4_6_months', 'active_7_12_months', 'retained_12m'];
+
 async function fetchEngagement(bq, gxrdb) {
   const [rows] = await bq.query({
     query: `
-      SELECT activity_month AS month, engaged_new, engaged - engaged_new AS engaged_returning
+      SELECT activity_month AS month, engaged_new, engaged - engaged_new AS engaged_returning, ${ENGAGEMENT_COLUMNS.join(', ')}
       FROM \`${gxrdb.projectId}.${gxrdb.centralDataset}.monthly_engagement\`
       WHERE server_id = @server AND source_epoch = @epoch AND status = 'complete'
       ORDER BY month`,
@@ -116,7 +119,11 @@ async function fetchEngagement(bq, gxrdb) {
   return new Map(
     rows.map((row) => [
       monthKey(row.month),
-      { engaged_new: toNumber(row.engaged_new), engaged_returning: toNumber(row.engaged_returning) },
+      {
+        engaged_new: toNumber(row.engaged_new),
+        engaged_returning: toNumber(row.engaged_returning),
+        ...Object.fromEntries(ENGAGEMENT_COLUMNS.map((column) => [column, toNumber(row[column])])),
+      },
     ]),
   );
 }

@@ -133,6 +133,19 @@ the overall engaged count. Subtract it from that count to obtain returning
 engaged accounts over matched coverage. Missing registration coverage makes the
 split incomplete. Fleet sums count site accounts, not unique people.
 
+## Engaged accounts over longer periods
+
+`engaged_6m` through `engaged_120m` count distinct site accounts that created at
+least one job, by the same activity definition, in the trailing 6, 12, 24, 36,
+60 or 120 UTC months ending with the month. They cannot be summed from monthly
+counts, since an account active in several months counts once. A window that
+reaches back before a site's collected activity is null.
+
+The trailing 12 months' accounts are also split by how many of those months
+they were active: 1, 2–3, 4–6 or 7–12. 12-month retention is `retained_12m`,
+the accounts active in both the trailing 12 months and the 12 before them,
+divided by `engaged_12m` a year earlier.
+
 ## Tool rankings
 
 Retain monthly job counts and allocated core-hours for all tools centrally;

@@ -27,10 +27,27 @@ export interface UsageMetrics {
  *  times allocated cores of finished jobs that were neither copied nor imported
  *  and report both values. */
 /** Accounts that created a job in the month (imported jobs aside), split by
- *  whether the account registered that month. */
+ *  whether the account registered that month. The trailing-window fields count
+ *  distinct accounts over the months ending with this one, and are null while
+ *  the window reaches back before the server's collected activity. */
 export interface EngagementMetrics {
   engaged_new: number | null;
   engaged_returning: number | null;
+  engaged_6m: number | null;
+  engaged_12m: number | null;
+  engaged_24m: number | null;
+  engaged_36m: number | null;
+  engaged_60m: number | null;
+  engaged_120m: number | null;
+  /** The trailing 12 months' accounts by how many of those months they were
+   *  active; the four add up to `engaged_12m`. */
+  active_1_month: number | null;
+  active_2_3_months: number | null;
+  active_4_6_months: number | null;
+  active_7_12_months: number | null;
+  /** Accounts active in the trailing 12 months that were also active in the
+   *  12 months before them. */
+  retained_12m: number | null;
 }
 
 /** Finished jobs of the month (neither copied nor imported, not deleted by

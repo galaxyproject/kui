@@ -16,6 +16,7 @@ import {
   precedingWindow,
   ratio,
   ratioSeries,
+  retentionSeries,
   series,
   sliceRange,
   trailingAverage,
@@ -130,12 +131,26 @@ describe('newestWithYearChange', () => {
   });
 });
 
+const NO_WINDOWS = {
+  engaged_6m: null,
+  engaged_12m: null,
+  engaged_24m: null,
+  engaged_36m: null,
+  engaged_60m: null,
+  engaged_120m: null,
+  active_1_month: null,
+  active_2_3_months: null,
+  active_4_6_months: null,
+  active_7_12_months: null,
+  retained_12m: null,
+};
+
 describe('engagedShare', () => {
   it('splits engaged accounts into new and returning and keeps gaps', () => {
     const records: MonthRecord[] = [
-      { ...month('2026-01', null), engagement: { engaged_new: 25, engaged_returning: 75 } },
+      { ...month('2026-01', null), engagement: { ...NO_WINDOWS, engaged_new: 25, engaged_returning: 75 } },
       { ...month('2026-02', null), engagement: null },
-      { ...month('2026-03', null), engagement: { engaged_new: 0, engaged_returning: 0 } },
+      { ...month('2026-03', null), engagement: { ...NO_WINDOWS, engaged_new: 0, engaged_returning: 0 } },
     ];
     const [first, gap, empty] = engagedShare(records);
     expect([first.newUsers, first.returningUsers]).toEqual([25, 75]);
@@ -366,5 +381,22 @@ describe('compute metrics', () => {
 describe('trailingAverage', () => {
   it('waits for a full window and breaks at gaps', () => {
     expect(trailingAverage([1, 2, 3, null, 5, 6], 2)).toEqual([null, 1.5, 2.5, null, null, 5.5]);
+  });
+});
+
+describe('retentionSeries', () => {
+  const reach = (key: string, engaged12: number | null, retained: number | null): MonthRecord => ({
+    ...month(key, null),
+    engagement: { ...NO_WINDOWS, engaged_new: 1, engaged_returning: 1, engaged_12m: engaged12, retained_12m: retained },
+  });
+
+  it('divides retained accounts by the 12-month count a year earlier, read from the whole history', () => {
+    const all = [reach('2025-03', 200, null), reach('2025-04', 0, null), reach('2026-03', 300, 50), reach('2026-04', 300, 50)];
+    expect(retentionSeries(all, all.slice(2))).toEqual([25, null]);
+  });
+
+  it('is null when the year-earlier month or the retained count is missing', () => {
+    const all = [reach('2026-03', 300, 50), reach('2026-04', 300, null)];
+    expect(retentionSeries(all, all)).toEqual([null, null]);
   });
 });

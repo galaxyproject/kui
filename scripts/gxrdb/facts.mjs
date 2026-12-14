@@ -2,6 +2,7 @@ import { progressSQL } from './progress.mjs';
 import { randomUUID } from 'node:crypto';
 import { tableName } from './lib.mjs';
 import { contract, definitions, settledSQL } from './bundle.mjs';
+import { ENGAGEMENT_WINDOWS } from './schema.mjs';
 
 const scope = (alias = '') => `${alias ? alias + '.' : ''}server_id=@server AND ${alias ? alias + '.' : ''}source_epoch=@epoch`;
 const requested = (alias, name) => `'${name}' IN UNNEST(JSON_VALUE_ARRAY(${alias}.manifest_json,'$.requestedComponents'))`;
@@ -125,23 +126,58 @@ function otherFamiliesSQL(t) {
 // the jobs after it. A month is complete once users, activity and jobs are
 // fully collected, from the activity floor's month to the month before the
 // source cutoff.
+// Trailing-window counts cannot be summed from monthly counts, so each
+// account's active months are expanded: a run of active months adds one at
+// its first month and removes it once the window has passed its last month.
 function engagementSQL(t) {
+  const floorMonth = 'DATE_TRUNC(DATE(TIMESTAMP(@activity_floor)),MONTH)';
+  const covered = months => `DATE_SUB(m.month,INTERVAL ${months - 1} MONTH)>=${floorMonth}`;
+  const windowColumns = ENGAGEMENT_WINDOWS.map(w => `engaged_${w}m`);
+  const recentColumns = ['active_1_month', 'active_2_3_months', 'active_4_6_months', 'active_7_12_months'];
   return `
     DELETE FROM ${t('monthly_engagement')} WHERE ${scope()};
-    INSERT INTO ${t('monthly_engagement')} (server_id,source_epoch,activity_month,engaged,engaged_new,status,revision_id)
+    INSERT INTO ${t('monthly_engagement')} (server_id,source_epoch,activity_month,engaged,engaged_new,status,revision_id,
+      ${windowColumns.join(',')},${recentColumns.join(',')},retained_12m)
     WITH days AS (
       SELECT user_id,activity_date AS day FROM ${t('fact_user_activity')} WHERE ${scope()} AND activity_date IS NOT NULL AND imported IS NOT TRUE
       UNION ALL
       SELECT user_id,DATE(create_time) FROM ${t('fact_jobs')}
       WHERE ${scope()} AND created_month>='1970-01-01' AND user_id IS NOT NULL AND create_time IS NOT NULL AND imported IS NOT TRUE
         AND job_id>IFNULL(@activity_end,-1)
-    ), accounts AS (SELECT DISTINCT user_id,DATE_TRUNC(day,MONTH) AS month FROM days)
-    SELECT @server,@epoch,a.month,COUNT(*),COUNTIF(DATE_TRUNC(DATE(u.create_time),MONTH)=a.month),
-      IF(@engagement_collected AND a.month>=DATE_TRUNC(DATE(TIMESTAMP(@activity_floor)),MONTH)
-        AND a.month<DATE_TRUNC(DATE(TIMESTAMP(@cutoff)),MONTH),'complete','collecting'),
-      @revision
-    FROM accounts a LEFT JOIN ${t('fact_users')} u ON ${scope('u')} AND u.user_id=a.user_id
-    GROUP BY a.month;`;
+    ), accounts AS (SELECT DISTINCT user_id,DATE_TRUNC(day,MONTH) AS month FROM days),
+    monthly AS (
+      SELECT a.month,COUNT(*) AS engaged,COUNTIF(DATE_TRUNC(DATE(u.create_time),MONTH)=a.month) AS engaged_new
+      FROM accounts a LEFT JOIN ${t('fact_users')} u ON ${scope('u')} AND u.user_id=a.user_id
+      GROUP BY a.month
+    ), runs AS (
+      SELECT month,LEAD(month) OVER(PARTITION BY user_id ORDER BY month) AS next_month FROM accounts
+    ), changes AS (
+      SELECT width,month AS changed,1 AS delta FROM runs,UNNEST([${ENGAGEMENT_WINDOWS}]) width
+      UNION ALL
+      SELECT width,LEAST(DATE_ADD(month,INTERVAL width MONTH),IFNULL(next_month,DATE '9999-12-01')),-1
+      FROM runs,UNNEST([${ENGAGEMENT_WINDOWS}]) width
+    ), reach AS (
+      SELECT changed AS month,${ENGAGEMENT_WINDOWS.map(w => `MAX(IF(width=${w},accounts,NULL)) AS engaged_${w}m`).join(',')}
+      FROM (SELECT width,changed,SUM(SUM(delta)) OVER(PARTITION BY width ORDER BY changed) AS accounts FROM changes GROUP BY width,changed)
+      GROUP BY changed
+    ), recent AS (
+      SELECT user_id,DATE_ADD(month,INTERVAL offset MONTH) AS month,
+        COUNTIF(offset<12) AS active_months,LOGICAL_OR(offset>=12) AS active_year_before
+      FROM accounts,UNNEST(GENERATE_ARRAY(0,23)) offset GROUP BY user_id,month
+    ), habits AS (
+      SELECT month,COUNTIF(active_months=1) AS active_1_month,COUNTIF(active_months BETWEEN 2 AND 3) AS active_2_3_months,
+        COUNTIF(active_months BETWEEN 4 AND 6) AS active_4_6_months,COUNTIF(active_months>=7) AS active_7_12_months,
+        COUNTIF(active_months>0 AND active_year_before) AS retained_12m
+      FROM recent GROUP BY month
+    )
+    SELECT @server,@epoch,m.month,m.engaged,m.engaged_new,
+      IF(@engagement_collected AND m.month>=${floorMonth}
+        AND m.month<DATE_TRUNC(DATE(TIMESTAMP(@cutoff)),MONTH),'complete','collecting'),
+      @revision,
+      ${ENGAGEMENT_WINDOWS.map(w => `IF(${covered(w)},r.engaged_${w}m,NULL)`).join(',')},
+      ${recentColumns.map(c => `IF(${covered(12)},h.${c},NULL)`).join(',')},
+      IF(${covered(24)},h.retained_12m,NULL)
+    FROM monthly m LEFT JOIN reach r USING(month) LEFT JOIN habits h USING(month);`;
 }
 // A failed job "ran" if it reached the running state or its tool left failure
 // evidence; the evidence says the tool itself reported the error. New users

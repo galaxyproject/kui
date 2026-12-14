@@ -236,6 +236,13 @@ collection are all caught up, from the activity floor's month (sent with each
 activity bundle as `activityFloor`) to the month before the source cutoff, and
 users are complete for the current cycle's target. The dashboard reads complete
 months only; the table is rebuilt whenever a processing run applies bundles.
+Each month also carries trailing-window counts over the same accounts:
+`engaged_6m` to `engaged_120m` (distinct accounts with a job in the 6, 12, 24,
+36, 60 or 120 months ending with it), the trailing 12 months' accounts by how
+many of those months they were active (`active_1_month` to
+`active_7_12_months`, which add up to `engaged_12m`), and `retained_12m`, the
+accounts among them also active in the 12 months before. A value is null while
+its window reaches back before the activity floor's month.
 
 `monthly_outcomes` counts, per creation month, finished jobs (neither copied
 nor imported, settled, not deleted by the user) and splits the errored ones:
@@ -275,7 +282,9 @@ prefer it over `data/snapshots/`, so deployed builds never include development
 data.
 
 It adds complete `monthly_engagement` months as new and returning engaged
-accounts, shown as a share chart and an average beside the engaged users.
+accounts, shown as a share chart and an average beside the engaged users, and
+the trailing-window counts, shown as headline figures, a line chart, months
+active and 12-month retention.
 It also adds every `monthly_storage` observation. Each stands for the month
 before the one it was taken in, because the monthly collection that takes it
 completes that month. The server page shows the newest level standing for a

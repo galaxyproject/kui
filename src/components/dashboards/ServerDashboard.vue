@@ -9,6 +9,8 @@ import {
 } from '@lucide/vue';
 import DateRangePicker from '../controls/DateRangePicker.vue';
 import GroupedBarChart from '../charts/GroupedBarChart.vue';
+import LineChart from '../charts/LineChart.vue';
+import StackedBarChart from '../charts/StackedBarChart.vue';
 import ChartCard from '../cards/ChartCard.vue';
 import GaugeCard from '../cards/GaugeCard.vue';
 import SparkStatCard from '../cards/SparkStatCard.vue';
@@ -32,6 +34,7 @@ import {
   precedingWindow,
   ratioSeries,
   recordsAt,
+  retentionSeries,
   series,
   sliceRange,
   sum,
@@ -187,6 +190,65 @@ const outcomeBars = computed(() => [
   { name: 'Failed (no breakdown)', values: outcomes.value.unclassified, color: '#f2a7cb' },
 ]);
 
+// Engagement over longer periods: distinct accounts that ran a job in the
+// trailing window, so a user active every month counts once.
+const REACH: { key: MetricKey; label: string; color: string }[] = [
+  { key: 'engaged_6m', label: '6 months', color: '#a3d3a6' },
+  { key: 'engaged_12m', label: '12 months', color: '#7cbf81' },
+  { key: 'engaged_24m', label: '2 years', color: '#5ba85f' },
+  { key: 'engaged_36m', label: '3 years', color: '#418c49' },
+  { key: 'engaged_60m', label: '5 years', color: '#2f6f3a' },
+  { key: 'engaged_120m', label: '10 years', color: '#1f4f29' },
+];
+const hasReach = has('engaged_6m');
+const reachCards = computed(() =>
+  REACH.flatMap(({ key, label }) => {
+    const entry = newestWithYearChange(props.snapshot.months, rows.value, key);
+    if (!entry) return [];
+    return [{
+      label: `Engaged in the last ${label}`,
+      value: compact(entry.value),
+      caption: `accounts, to ${monthLabel(entry.month)}`,
+      change: entry.change === null ? null : { percent: entry.change, label: `vs ${monthLabel(entry.priorMonth)}` },
+    }];
+  }),
+);
+const reachLines = computed(() =>
+  REACH.map(({ key, label, color }) => ({ name: `Last ${label}`, values: series(rows.value, key), color })).filter(
+    (line) => line.values.some((value) => value !== null),
+  ),
+);
+// Most regular at the bottom of each bar.
+const habitBars = computed(() => [
+  { name: '7–12 months', values: series(rows.value, 'active_7_12_months'), color: '#1f4f29' },
+  { name: '4–6 months', values: series(rows.value, 'active_4_6_months'), color: '#418c49' },
+  { name: '2–3 months', values: series(rows.value, 'active_2_3_months'), color: '#7cbf81' },
+  { name: '1 month', values: series(rows.value, 'active_1_month'), color: '#bfe0c1' },
+]);
+const retention = computed(() => latestInSeries(months.value, retentionSeries(props.snapshot.months, rows.value)));
+const retentionYearBefore = computed(() => {
+  if (!retention.value) return null;
+  const prior = recordsAt(props.snapshot.months, [shiftMonth(retention.value.month, YEAR)]);
+  return retentionSeries(props.snapshot.months, prior)[0];
+});
+const retentionCaption = computed(() => {
+  if (!retention.value) return 'no data in range';
+  const yearBefore = shiftMonth(retention.value.month, YEAR);
+  const prior = retentionYearBefore.value === null ? '' : `; ${percent(retentionYearBefore.value)} a year earlier`;
+  return `of accounts active in the 12 months to ${monthLabel(yearBefore)} were active again in the 12 months to ${monthLabel(retention.value.month)}${prior}`;
+});
+const regular = computed(() => {
+  const newest = latestInSeries(months.value, series(rows.value, 'engaged_12m'));
+  if (!newest) return null;
+  const record = rows.value.find((r) => r.month === newest.month)!;
+  const often = [valueAt(record, 'active_4_6_months'), valueAt(record, 'active_7_12_months')];
+  return {
+    month: newest.month,
+    value: often.some((v) => v === null) ? null : often[0]! + often[1]!,
+    max: newest.value,
+  };
+});
+
 // The headline strip: the newest month in range for each figure, compared
 // with the same month a year earlier.
 const HEADLINES: { label: string; key: MetricKey; caption: (month: string) => string }[] = [
@@ -286,12 +348,12 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
     </section>
 
     <!-- Users -->
-    <section v-if="hasUsers">
+    <section v-if="hasUsers || hasReach">
       <h2 class="section-heading">
         Users
         <span class="text-sm font-normal text-galaxy-muted">(engaged = ran a job)</span>
       </h2>
-      <div class="grid gap-6 lg:grid-cols-3">
+      <div v-if="hasUsers" class="grid gap-6 lg:grid-cols-3">
         <ChartCard
           class="lg:col-span-2"
           title="New registrations and engaged users per month"
@@ -338,6 +400,56 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
           />
         </div>
       </div>
+
+      <template v-if="hasReach">
+        <h3 :class="['mb-4 text-lg font-bold', hasUsers ? 'mt-10' : '']">Engaged users over longer periods</h3>
+        <div class="grid gap-6 sm:grid-cols-3 xl:grid-cols-6">
+          <StatCard
+            v-for="card in reachCards"
+            :key="card.label"
+            :label="card.label"
+            :value="card.value"
+            :caption="card.caption"
+            :change="card.change"
+            size="md"
+          />
+        </div>
+        <div class="mt-6 grid gap-6 lg:grid-cols-3">
+          <ChartCard
+            class="lg:col-span-2"
+            title="Accounts that ran a job in the trailing period"
+            subtitle="each account counts once per period; imported jobs not counted"
+          >
+            <LineChart :months="months" :lines="reachLines" height="h-80" />
+          </ChartCard>
+          <div class="grid content-start gap-6">
+            <StatCard
+              label="12-month retention"
+              :value="percent(retention?.value)"
+              :caption="retentionCaption"
+              size="md"
+            />
+          </div>
+        </div>
+        <div class="mt-6 grid gap-6 lg:grid-cols-3">
+          <ChartCard
+            class="lg:col-span-2"
+            title="Last year's engaged accounts by months active"
+            subtitle="how many of the trailing 12 months each account ran a job in"
+          >
+            <StackedBarChart :months="months" :bars="habitBars" />
+          </ChartCard>
+          <div class="grid content-start gap-6">
+            <GaugeCard
+              v-if="regular"
+              label="Active in 4 or more months"
+              :value="regular.value"
+              :max="regular.max"
+              :caption="`of accounts active in the 12 months to ${monthLabel(regular.month)}`"
+            />
+          </div>
+        </div>
+      </template>
     </section>
 
     <!-- Jobs and compute -->

@@ -1,6 +1,7 @@
 import { readJson, isMain } from './lib.mjs';
 
 const types = { uuid: 'STRING', string: 'STRING', int64: 'INTEGER', utc_timestamp: 'TIMESTAMP', utc_date: 'DATE', boolean: 'BOOLEAN', decimal_text: 'STRING', json_array_text: 'STRING' };
+export const ENGAGEMENT_WINDOWS = [6, 12, 24, 36, 60, 120];
 const field = (name, type, required = false) => ({ name, type, mode: required ? 'REQUIRED' : 'NULLABLE' });
 export function definitions(contract) {
   const out = { contractVersion: contract.contractVersion, tables: {} };
@@ -90,6 +91,12 @@ export function definitions(contract) {
     field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('activity_month', 'DATE', true),
     field('engaged', 'INTEGER', true), field('engaged_new', 'INTEGER', true), field('status', 'STRING', true),
     field('revision_id', 'STRING', true),
+    // Distinct accounts active in the trailing window ending with the month;
+    // null while the window reaches back before collected activity.
+    ...ENGAGEMENT_WINDOWS.map(months => field(`engaged_${months}m`, 'INTEGER')),
+    // The trailing 12 months' accounts by how many of those months they were
+    // active, and how many of them were also active in the 12 months before.
+    ...['active_1_month', 'active_2_3_months', 'active_4_6_months', 'active_7_12_months', 'retained_12m'].map(name => field(name, 'INTEGER')),
   ] }, clustering: { fields: ['server_id', 'source_epoch'] } };
   // Finished jobs per creation month (neither copied nor imported, settled,
   // not deleted by the user) and how the failed ones failed.
