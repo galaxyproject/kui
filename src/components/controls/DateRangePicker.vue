@@ -53,12 +53,12 @@ function shift(step: number) {
 }
 
 // Common spans ending at the To month, offered in both month pickers. Year
-// spans count both ends, as the presets do: one year is 13 months.
+// spans count both ends, as the presets do: three years are 37 months.
 const PERIODS = [
   { label: '3M', months: 3, name: 'Last 3 months' },
   { label: 'YTD', months: null, name: 'Year to date' },
-  { label: '1Y', months: 13, name: 'One year' },
   { label: '3Y', months: 37, name: 'Three years' },
+  { label: '5Y', months: 61, name: 'Five years' },
 ];
 const periods = computed(() => {
   const to = props.modelValue.to;
