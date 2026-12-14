@@ -14,10 +14,10 @@ access to BigQuery or a Galaxy database.
 ## End-to-end sequence
 
 The diagram follows one month of data from the Galaxy database to the public
-portal. The upper half is the public path that feeds the dashboard today. The
-lower half is the private gxrdb path; its monthly summaries reach only local
-previews (`fetch-data.mjs --gxrdb`) until each indicator is validated and
-approved for public snapshots. Times are UTC.
+portal. The upper half is the legacy path every server feeds. The lower half
+is the gxrdb path, which only usegalaxy.org feeds so far; its monthly
+summaries reach the public snapshots through views in a publication dataset.
+Times are UTC.
 
 ```mermaid
 sequenceDiagram
@@ -43,7 +43,7 @@ sequenceDiagram
     Collector->>DB: monthly statistics queries (1st of the month)
     Collector->>Collector: installed-tool count from the Galaxy API
     Collector->>Site: append last month's figures
-    Refresh->>Site: read all servers (3rd, 06:00)
+    Refresh->>Site: read all servers (3rd, 08:00)
     Refresh->>Repo: commit validated JSON snapshots
     Repo->>Pages: push to main triggers build and deploy
     Visitor->>Pages: open the portal
@@ -64,8 +64,9 @@ sequenceDiagram
     Collector->>Central: next run reads its own receipts
     Collector->>Collector: advance progress, release spool files
 
-    Note over Central,Repo: Not yet public
-    Central-->>Repo: fetch-data.mjs --gxrdb writes local<br/>previews only (data/snapshots-local, ignored)
+    Note over Central,Repo: Publication (monthly refresh)
+    Refresh->>Central: read monthly summaries through<br/>the publication views only
+    Refresh->>Repo: add them to the published<br/>server's snapshot
 ```
 
 ## The public path
@@ -119,8 +120,8 @@ dataset.
 
 **gxrdb is the private BigQuery data store and its processing rules.** It does
 not require another database server at each usegalaxy installation. It runs
-for usegalaxy.org as a development pilot; the public dashboard still follows
-the public path above.
+for usegalaxy.org as a development pilot, whose summaries are published beside
+the legacy figures as development data.
 
 ```text
 Galaxy database
@@ -128,7 +129,8 @@ Galaxy database
   → collector/gxrdb.py (run through kui.sh): package and upload bundles
   → private BigQuery intake tables: receive the uploads
   → central workflow: accept complete bundles and calculate monthly summaries
-  → fetch-data.mjs --gxrdb: local previews (public snapshots after approval)
+  → publication views: the only gxrdb data the public refresh can read
+  → fetch-data.mjs: add the summaries to public JSON
   → KUI website: display the dashboard
 ```
 

@@ -24,11 +24,11 @@ months and row counts. Builds and frontend contributions need no GCP access.
 
 Snapshots currently use schema version 1 and contain `server`, `generatedAt`,
 and `months`. Each month contains nullable `users`, `jobs`, and `usage` groups.
-Snapshots built with `--gxrdb` add optional month groups (`compute`,
-`engagement`, `outcomes`) and top-level `tools` and `storage`; they are written
-to `data/snapshots-local/`, which is not committed and which local builds
-prefer over `data/snapshots/`. See `src/lib/types.ts` and `src/lib/schema.ts`
-for the authoritative fields.
+Snapshots of the server gxrdb publishes add optional month groups (`compute`,
+`engagement`, `outcomes`) and top-level `tools` and `storage`. Local previews
+built with `--gxrdb` alone go to `data/snapshots-local/`, which is not
+committed and which local builds prefer over `data/snapshots/`. See
+`src/lib/types.ts` and `src/lib/schema.ts` for the authoritative fields.
 Changing the collection schema requires coordinated changes to collector table
 schemas, fetch columns, validation, types, consumers, and fixtures.
 
@@ -91,9 +91,10 @@ dashboard summaries, not job or account records. Normalization runs centrally
 and can be replayed without source extraction. Consumed-CPU normalization is
 not implemented; allocated core-hours does not depend on it.
 
-Only usegalaxy.org runs the pilot. Public snapshots still use the legacy
-monthly tables. Migrate indicators individually, retaining existing sources
-until replacement definitions, coverage, and counts are validated.
+Only usegalaxy.org runs the pilot. Its gxrdb summaries are published, as
+development data, beside the legacy monthly figures that every server still
+provides. Retain the legacy sources until each replacement's definitions,
+coverage and counts are validated.
 
 - [gxrdb development operations](gxrdb-operations.md): collection, processing,
   recovery and local previews.

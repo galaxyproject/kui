@@ -8,9 +8,8 @@ Two sources feed them:
   snapshot.
 - **gxrdb figures** (`compute`, `engagement`, `outcomes`, `tools`, `storage`):
   computed centrally from retained job, account and storage observations. They
-  exist for usegalaxy.org only and appear in local previews
-  (`fetch-data.mjs --gxrdb`) until each indicator is validated and approved for
-  public snapshots.
+  exist for usegalaxy.org only so far and are published as development data,
+  so definitions and values can still change.
 
 Unless stated otherwise, months are UTC calendar months.
 

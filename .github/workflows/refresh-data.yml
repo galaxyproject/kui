@@ -2,17 +2,23 @@ name: Refresh snapshots
 
 on:
   # Servers push their own month on the 1st; the 3rd leaves two days of slack.
+  # 08:00 UTC follows that day's 06:00 gxrdb processing run (60-minute limit),
+  # so the refresh reads its finished summaries rather than a rebuild.
   schedule:
-    - cron: '0 6 3 * *'
+    - cron: '0 8 3 * *'
   workflow_dispatch:
 
 permissions:
   contents: write
   issues: write
   id-token: write
+  # Pushes made with the workflow token start no other workflow, so this run
+  # dispatches the deploy itself.
+  actions: write
 
 jobs:
   refresh:
+    if: github.repository == 'galaxyproject/kui' && github.ref == 'refs/heads/main'
     runs-on: gcp-runner
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +35,8 @@ jobs:
           cache: npm
       - run: npm ci
 
+      # Every server's legacy tables, plus the gxrdb summaries that
+      # gxrdb/dev.json publishes, read through its publication views.
       - run: npm run fetch-data
       - run: npm run validate-snapshots
 
@@ -49,6 +57,9 @@ jobs:
           git add data/snapshots
           git commit -m "data: refresh snapshots for $(date -u +%Y-%m)"
           git push
+          gh workflow run deploy.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Open an issue on failure
         if: failure()

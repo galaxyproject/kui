@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { registrySchema, snapshotSchema, snapshotIndexSchema } from '../src/lib/schema.ts';
+import { validateConfig } from './gxrdb/lib.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const snapshotDir = join(repoRoot, 'data', 'snapshots');
@@ -28,6 +29,11 @@ const registry = check(
   parse(await readFile(join(repoRoot, 'servers.yml'), 'utf8')),
 );
 
+// gxrdb figures may be committed only for the server the gxrdb config
+// publishes, and only while publishing is on.
+const gxrdb = validateConfig(JSON.parse(await readFile(join(repoRoot, 'gxrdb', 'dev.json'), 'utf8')));
+const publishedServer = gxrdb.publish === true ? gxrdb.serverId : null;
+
 const files = (await readdir(snapshotDir)).filter((f) => f.endsWith('.json'));
 
 for (const file of files) {
@@ -42,8 +48,12 @@ for (const file of files) {
   if (registry && !registry.servers.some((s) => s.id === snapshot.server)) {
     problems.push(`${file}: server '${snapshot.server}' is not in servers.yml`);
   }
-  if (snapshot.months.some((m) => m.compute !== undefined || m.engagement !== undefined || m.outcomes !== undefined) || snapshot.tools !== undefined || snapshot.storage !== undefined) {
-    problems.push(`${file}: committed snapshots must not contain gxrdb compute, engagement, outcome, tool or storage data`);
+  const hasGxrdb =
+    snapshot.months.some((m) => m.compute !== undefined || m.engagement !== undefined || m.outcomes !== undefined) ||
+    snapshot.tools !== undefined ||
+    snapshot.storage !== undefined;
+  if (hasGxrdb && snapshot.server !== publishedServer) {
+    problems.push(`${file}: gxrdb compute, engagement, outcome, tool or storage data is not published for '${snapshot.server}'`);
   }
   const months = snapshot.months.map((m) => m.month);
   if (months.some((m, i) => i > 0 && m <= months[i - 1])) {

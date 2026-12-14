@@ -5,9 +5,11 @@
   "serverId": "usegalaxy-org",
   "intakeDataset": "gxrdb_dev_org_intake",
   "centralDataset": "gxrdb_dev",
+  "publicationDataset": "gxrdb_dev_public",
   "maximumBytesBilled": "137438953472",
   "orgServiceAccountId": "kui-org",
   "centralServiceAccountId": "kui-gxrdb-dev-central",
+  "publicationReaderServiceAccountId": "kui-refresh-reader",
   "workloadPoolId": "kui-gxrdb-dev",
   "workloadProviderId": "github-main",
   "githubRepository": "galaxyproject/kui",
@@ -16,5 +18,6 @@
   "workflowFile": "gxrdb-process.yml",
   "sourceEpoch": "org-1",
   "maximumBundlesPerRun": 48,
-  "rebuildReserveBytes": "85899345920"
+  "rebuildReserveBytes": "85899345920",
+  "publish": true
 }

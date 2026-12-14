@@ -12,7 +12,7 @@ Three parts live in this repository:
   those tables. No database access is needed to build or contribute to it.
 - **gxrdb** — a private data store of detailed job, account and storage
   observations (`collector/gxrdb.py`, `scripts/gxrdb/`). It runs as a pilot for
-  usegalaxy.org; its summaries are not yet in the public snapshots. See
+  usegalaxy.org, whose summaries are published as development data. See
   [gxrdb development operations](docs/gxrdb-operations.md).
 
 ```
@@ -48,7 +48,7 @@ any Google Cloud credentials.
 | `src/lib/metrics.ts` | Derived metrics (averages, percentages, job-share split). Pure and unit-tested. |
 | `src/lib/aggregate.ts` | Cross-server month axis, per-server series, headline totals. |
 | `src/components/` | Astro shell, Vue dashboards, cards, ECharts wrappers. |
-| `scripts/fetch-data.mjs` | Reads BigQuery and rewrites the snapshots; `--gxrdb` writes local previews to the ignored `data/snapshots-local/`. |
+| `scripts/fetch-data.mjs` | Reads BigQuery and rewrites the snapshots, with the gxrdb summaries `gxrdb/dev.json` publishes; `--gxrdb <config>` writes a local preview to the ignored `data/snapshots-local/` instead. |
 | `collector/gxrdb.py`, `scripts/gxrdb/` | gxrdb site collector and central processing. |
 | `schemas/gxrdb/` | gxrdb export contract and manifest schema. |
 

@@ -13,21 +13,27 @@ export async function config() {
   return validateConfig(await readJson(process.env.GXRDB_CONFIG || 'gxrdb/dev.json'));
 }
 export function validateConfig(c) {
+  const identifiers = ['projectId', 'location', 'intakeDataset', 'centralDataset', 'publicationDataset', 'orgServiceAccountId',
+    'centralServiceAccountId', 'publicationReaderServiceAccountId', 'workloadPoolId', 'workloadProviderId', 'githubRepository',
+    'workflowFile', 'githubOwnerId', 'githubRepositoryId', 'maximumBytesBilled', 'rebuildReserveBytes'];
+  if (identifiers.some((key) => typeof c[key] !== 'string')) throw new Error('invalid_config_field');
   if (typeof c.sourceEpoch !== 'string' || !c.sourceEpoch || c.sourceEpoch.length > 200) throw new Error('invalid_source_epoch');
   if (!Number.isInteger(c.maximumBundlesPerRun) || c.maximumBundlesPerRun < 1 || c.maximumBundlesPerRun > 200) throw new Error('invalid_bundle_budget');
   if (c.environment !== 'development' || c.serverId !== 'usegalaxy-org') throw new Error('unsupported_pilot');
   for (const key of ['intakeDataset', 'centralDataset']) {
     if (!/^gxrdb_dev[A-Za-z0-9_]*$/.test(c[key])) throw new Error('invalid_development_dataset');
   }
-  if (c.intakeDataset === c.centralDataset) throw new Error('datasets_must_be_separate');
+  if (!/^gxrdb_dev[A-Za-z0-9_]*$/.test(c.publicationDataset)) throw new Error('invalid_development_dataset');
+  if (new Set([c.intakeDataset, c.centralDataset, c.publicationDataset]).size !== 3) throw new Error('datasets_must_be_separate');
+  if (typeof c.publish !== 'boolean') throw new Error('invalid_publish_flag');
   if (!/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(c.projectId)) throw new Error('invalid_project');
   if (!/^[A-Z][A-Z0-9-]*$/.test(c.location)) throw new Error('invalid_location');
   if (!/^[1-9][0-9]*$/.test(c.maximumBytesBilled) || BigInt(c.maximumBytesBilled) > 1_000_000_000_000n) throw new Error('invalid_byte_budget');
   if (!/^[1-9][0-9]*$/.test(c.rebuildReserveBytes) || BigInt(c.rebuildReserveBytes) >= BigInt(c.maximumBytesBilled)) throw new Error('invalid_rebuild_reserve');
-  for (const key of ['orgServiceAccountId', 'centralServiceAccountId', 'workloadPoolId', 'workloadProviderId']) {
+  for (const key of ['orgServiceAccountId', 'centralServiceAccountId', 'publicationReaderServiceAccountId', 'workloadPoolId', 'workloadProviderId']) {
     if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(c[key])) throw new Error('invalid_identity');
   }
-  if (c.orgServiceAccountId === c.centralServiceAccountId) throw new Error('identities_must_be_separate');
+  if (new Set([c.orgServiceAccountId, c.centralServiceAccountId, c.publicationReaderServiceAccountId]).size !== 3) throw new Error('identities_must_be_separate');
   if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(c.githubRepository) || !/^[a-zA-Z0-9_-]+\.yml$/.test(c.workflowFile)) throw new Error('invalid_repository');
   for (const key of ['githubOwnerId', 'githubRepositoryId']) if (!/^[1-9][0-9]*$/.test(c[key])) throw new Error('invalid_github_id');
   return c;

@@ -57,7 +57,9 @@ reporting, source-load safeguards, and safe replay as collection expands.
 ## Refreshing public snapshots
 
 `scripts/fetch-data.mjs` uses Google Application Default Credentials and reads
-explicit registry tables in BigQuery's US location. Local commands:
+explicit registry tables in BigQuery's US location. It also adds the gxrdb
+summaries that `gxrdb/dev.json` publishes, read through the publication views
+(see [gxrdb development operations](gxrdb-operations.md)). Local commands:
 
 ```sh
 gcloud auth application-default login
@@ -71,17 +73,20 @@ The script exits nonzero when a table read fails and warns about sites behind
 the latest reporting month. It can write server files before reporting a later
 read failure; inspect and validate outputs before publishing a refresh.
 
-The refresh workflow runs at 06:00 UTC on the third of each month and supports
+The refresh workflow runs at 08:00 UTC on the third of each month and supports
 manual dispatch. It uses Workload Identity Federation with `WIF_PROVIDER` and
-`WIF_SERVICE_ACCOUNT` repository secrets. Provision a reader with dataset read
-access and query-job permission, restricting the federation provider to the
-intended repository. The site collector's write identity is separate.
+`WIF_SERVICE_ACCOUNT` repository secrets. The reader
+(`kui-refresh-reader`) has read access to the legacy `kui` dataset and to the
+gxrdb publication dataset, and query-job permission; the federation provider is
+restricted to the intended repository. The site collector's write identity is
+separate.
 
 The workflow validates snapshots and commits substantive data changes to main;
-timestamp-only changes are discarded. Its failure handler attempts to create
-one open issue labeled `data-refresh`. Confirm the label exists and that the
-workflow can create issues. Branch protection may require replacing direct
-commits with a reviewed PR workflow.
+timestamp-only changes are discarded. A push made with the workflow token
+starts no other workflow, so after committing it dispatches the deploy
+workflow itself. Its failure handler creates one open issue labeled
+`data-refresh`. Branch protection may require replacing direct commits with a
+reviewed PR workflow.
 
 Live refreshes, IAM changes, and workflow dispatches are operational actions,
 not part of ordinary local verification.

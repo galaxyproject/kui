@@ -2,6 +2,7 @@ import { definitions as makeDefinitions } from './schema.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { config, clients, readJson, serviceAccount, providerCondition, isMain, failure } from './lib.mjs';
+import { publicationViews } from './publication.mjs';
 
 const exec = promisify(execFile);
 async function cloud(args) {
@@ -12,17 +13,24 @@ async function describe(args) {
   try { return await cloud(args); }
   catch (e) { if (/NOT_FOUND|does not exist|not found/i.test(e.stderr ?? '')) return null; throw e; }
 }
-export function datasetAccess(c, operator, layer) {
+export function datasetAccess(c, operator, layer, views = []) {
   const central = serviceAccount(c, c.centralServiceAccountId);
+  if (layer === 'publication') {
+    return [{ role: 'OWNER', userByEmail: operator }, { role: 'READER', userByEmail: serviceAccount(c, c.publicationReaderServiceAccountId) }];
+  }
   return [{ role: 'OWNER', userByEmail: operator },
     { role: layer === 'intake' ? 'READER' : 'WRITER', userByEmail: central },
-    ...(layer === 'intake' ? [{ role: 'WRITER', userByEmail: serviceAccount(c, c.orgServiceAccountId) }] : [])];
+    ...(layer === 'intake' ? [{ role: 'WRITER', userByEmail: serviceAccount(c, c.orgServiceAccountId) }] : []),
+    // Authorized views let the publication dataset's readers see summaries
+    // without any access to the central tables themselves.
+    ...views.map((tableId) => ({ view: { projectId: c.projectId, datasetId: c.publicationDataset, tableId } }))];
 }
 export async function provision(apply = false, grantLoadInspector = false) {
   const c = await config();
   const defs = makeDefinitions(await readJson('schemas/gxrdb/export-v1.json'));
   if (!apply) {
-    console.log(JSON.stringify({ project: c.projectId, datasets: [c.intakeDataset, c.centralDataset], tables: Object.keys(defs.tables).length,
+    console.log(JSON.stringify({ project: c.projectId, datasets: [c.intakeDataset, c.centralDataset, c.publicationDataset], tables: Object.keys(defs.tables).length,
+      publicationViews: Object.keys(publicationViews(c)), publicationReader: serviceAccount(c, c.publicationReaderServiceAccountId),
       serviceAccounts: [c.orgServiceAccountId, c.centralServiceAccountId], providerCondition: providerCondition(c),
       schedule: 'manual', mode: 'plan_only' }, null, 2));
     return;
@@ -50,6 +58,14 @@ export async function provision(apply = false, grantLoadInspector = false) {
     await cloud(['projects', 'add-iam-policy-binding', c.projectId, `--member=serviceAccount:${serviceAccount(c, c.centralServiceAccountId)}`, `--role=projects/${c.projectId}/roles/${roleId}`, '--condition=None']);
   }
   const { bq } = await clients(c);
+  // Re-setting central access keeps the views it already authorizes, read
+  // from its own access list; new ones are added only once checked below.
+  const [centralExists] = await bq.dataset(c.centralDataset).exists();
+  const authorizedViews = centralExists
+    ? ((await bq.dataset(c.centralDataset).getMetadata())[0].access ?? []).flatMap((entry) =>
+        entry.view?.projectId === c.projectId && entry.view?.datasetId === c.publicationDataset &&
+        Object.hasOwn(publicationViews(c), entry.view.tableId) ? [entry.view.tableId] : [])
+    : [];
   for (const [layer, id] of [['intake', c.intakeDataset], ['central', c.centralDataset]]) {
     const dataset = bq.dataset(id);
     const [exists] = await dataset.exists();
@@ -61,7 +77,7 @@ export async function provision(apply = false, grantLoadInspector = false) {
       await bq.createDataset(id, { location: c.location, labels: { application: 'gxrdb', environment: 'development' },
         description: 'Private gxrdb development data; org-only pilot. No automatic expiry.', access: datasetAccess(c, operator, layer) });
     }
-    await dataset.setMetadata({ access: datasetAccess(c, operator, layer) });
+    await dataset.setMetadata({ access: datasetAccess(c, operator, layer, layer === 'central' ? authorizedViews : []) });
   }
   for (const [key, definition] of Object.entries(defs.tables)) {
     const [layer, id] = key.split('.');
@@ -88,6 +104,34 @@ export async function provision(apply = false, grantLoadInspector = false) {
   if (!binding.members.includes(member)) binding.members.push(member);
   await receipt.setIamPolicy({ version: 1, etag: policy.etag, bindings });
 
+  // The publication dataset holds only views; its reader is the existing
+  // public snapshot refresh identity, which provisioning does not create.
+  const reader = serviceAccount(c, c.publicationReaderServiceAccountId);
+  if (!(await describe(['iam', 'service-accounts', 'describe', reader, ...projectArgs]))) throw new Error('publication_reader_missing');
+  const publication = bq.dataset(c.publicationDataset);
+  const [published] = await publication.exists();
+  if (published) {
+    const [m] = await publication.getMetadata();
+    if (m.labels?.application !== 'gxrdb' || m.labels?.environment !== 'development') throw new Error('unmanaged_dataset');
+    if (m.location !== c.location) throw new Error('location_mismatch');
+  } else {
+    await bq.createDataset(c.publicationDataset, { location: c.location, labels: { application: 'gxrdb', environment: 'development' },
+      description: 'Views of gxrdb monthly summaries for the public KUI snapshot refresh; development data.',
+      access: datasetAccess(c, operator, 'publication') });
+  }
+  await publication.setMetadata({ access: datasetAccess(c, operator, 'publication') });
+  const views = publicationViews(c);
+  const [existingViews] = await publication.getTables();
+  if (existingViews.some(t => !Object.hasOwn(views, t.id) || t.metadata?.type !== 'VIEW')) throw new Error('unexpected_table');
+  for (const [id, query] of Object.entries(views)) {
+    const view = { query, useLegacySql: false };
+    const [exists] = await publication.table(id).exists();
+    if (!exists) await publication.createTable(id, { view, labels: { application: 'gxrdb', environment: 'development' } });
+    else await publication.table(id).setMetadata({ view });
+  }
+  // Only now, with the dataset checked and every view's query rewritten.
+  await bq.dataset(c.centralDataset).setMetadata({ access: datasetAccess(c, operator, 'central', Object.keys(views)) });
+
   const poolArgs = ['--location=global', ...projectArgs];
   const pool = await describe(['iam', 'workload-identity-pools', 'describe', c.workloadPoolId, ...poolArgs]);
   if (!pool) await cloud(['iam', 'workload-identity-pools', 'create', c.workloadPoolId, '--display-name=KUI gxrdb development', ...poolArgs]);
@@ -102,7 +146,7 @@ export async function provision(apply = false, grantLoadInspector = false) {
   }
   const principal = `principalSet://iam.googleapis.com/projects/${project.projectNumber}/locations/global/workloadIdentityPools/${c.workloadPoolId}/attribute.repository_id/${c.githubRepositoryId}`;
   await cloud(['iam', 'service-accounts', 'add-iam-policy-binding', serviceAccount(c, c.centralServiceAccountId), `--member=${principal}`, '--role=roles/iam.workloadIdentityUser', '--condition=None', ...projectArgs]);
-  console.log(JSON.stringify({ status: 'provisioned', datasets: 2, tables: Object.keys(defs.tables).length,
+  console.log(JSON.stringify({ status: 'provisioned', datasets: 3, tables: Object.keys(defs.tables).length,
     workloadIdentityProvider: `projects/${project.projectNumber}/locations/global/workloadIdentityPools/${c.workloadPoolId}/providers/${c.workloadProviderId}`,
     centralServiceAccount: serviceAccount(c, c.centralServiceAccountId) }));
 }

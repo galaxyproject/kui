@@ -142,7 +142,7 @@ exits after the bounds lookup. Central processing runs daily at 06:00 UTC, so
 bundles are accepted within a day. On org, where both schedules run, the
 initial backfill and re-export finished on 2026-12-12, and steady-state monthly
 discovery (about 15 bundles) finishes on the 1st or 2nd. The public snapshot
-refresh remains at 06:00 UTC on the 3rd.
+refresh runs at 08:00 UTC on the 3rd, after that day's processing.
 
 ## Progress, acceptance and recovery
 
@@ -282,28 +282,40 @@ references, distinct datasets and their total, known and maximum logical size
 (`dataset.total_size`). The count and totals are null when a reference is
 missing or a size is unknown; a job with no links has zero.
 
-## Local dashboard preview
+## Publishing to the dashboard
 
-`node scripts/fetch-data.mjs --server usegalaxy-org --gxrdb gxrdb/dev.json` adds
-each month's allocated core-hours from `monthly_compute` to the configured
-server's snapshot, and monthly jobs and core-hours for every tool that reaches
-any month's top 200 by either (versions combined; Galaxy's `__*`, `CONVERTER_*`
-and `upload1` tools excluded), so the dashboard can rank any selected range. It
-reads only months whose collection is captured and that end before the recorded
-cutoff, and writes to `data/snapshots-local/`. That directory is not committed;
-local builds prefer it over `data/snapshots/`, so deployed builds never include
-development data.
+The configured server's monthly summaries are published to the public
+dashboard while `gxrdb/dev.json` says `"publish": true`. The data is still
+development data, published early for review; the tables can change.
 
-It adds complete `monthly_engagement` months as new and returning engaged
-accounts, shown as a share chart and an average beside the engaged users, and
-the long-standing users block: active accounts by account age, 12-month
-retention and the trailing year's accounts by months active. It adds complete
-`monthly_outcomes` months, shown as failed jobs by how they failed.
-It also adds every `monthly_storage` observation. Each stands for the month
-before the one it was taken in, because the monthly collection that takes it
-completes that month. The server page shows the newest level standing for a
-month in the selected range, in binary units (PiB), with the observation date
-and the share of datasets without a size.
+`fetch-data.mjs` reads them only through the views in the publication dataset
+(`gxrdb_dev_public`): one per `monthly_*` summary table, and
+`published_job_months`, the job months whose collection is captured and that
+end before the recorded cutoff. The views are authorized on the central
+dataset, and the public refresh's identity (`kui-refresh-reader`) can read the
+publication dataset only, never the job, account or retained tables.
+`npm run gxrdb:provision` creates the dataset, the views and both grants.
+
+- `npm run fetch-data` refreshes every server into `data/snapshots/`, adding
+  the gxrdb figures for the configured server while it is published. The
+  monthly refresh workflow runs this.
+- `node scripts/fetch-data.mjs --gxrdb gxrdb/dev.json` refreshes only that
+  server into `data/snapshots-local/`, which is not committed and which local
+  builds prefer over `data/snapshots/`, for previewing changes.
+- Setting `"publish": false` and refreshing takes the gxrdb figures out of
+  the public snapshots; snapshot validation then rejects any left behind.
+
+Each month gets allocated core-hours from `monthly_compute`, and the snapshot
+gets monthly jobs and core-hours for every tool that reaches any month's top 200
+by either (versions combined; Galaxy's `__*`, `CONVERTER_*` and `upload1` tools
+excluded), so the dashboard can rank any selected range. Complete
+`monthly_engagement` months add new and returning engaged accounts, 12-month
+retention and the long-standing accounts list, and complete `monthly_outcomes`
+months add the failed-job shares. Every `monthly_storage` observation is added.
+Each stands for the month before the one it was taken in, because the monthly
+collection that takes it completes that month. The server page shows the newest
+level standing for a month in the selected range, in binary units (PiB), with
+the observation date and the share of datasets without a size.
 
 ## Central operation and access
 

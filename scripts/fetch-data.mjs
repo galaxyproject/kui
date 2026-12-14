@@ -4,16 +4,20 @@
 //
 // Usage: node scripts/fetch-data.mjs [--server <id>] [--dry-run] [--gxrdb <config>]
 //
-// --gxrdb adds allocated compute, new and returning engaged users, top tools
-// and stored data from a private gxrdb dataset (for example
-// gxrdb/dev.json) and writes to data/snapshots-local/, which is not committed
-// and which the site prefers over data/snapshots/ when present.
+// gxrdb summaries (allocated compute, engaged users, job outcomes, top tools
+// and stored data) are read through the config's publication dataset, views
+// of the private tables. A normal refresh writes data/snapshots/ and adds them
+// for the server gxrdb/dev.json publishes while it says "publish": true.
+// --gxrdb <config> instead previews that config's server, with its summaries,
+// in data/snapshots-local/, which is not committed and which the site prefers
+// over data/snapshots/ when present.
 
 import { BigQuery } from '@google-cloud/bigquery';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { validateConfig } from './gxrdb/lib.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const publicSnapshotDir = join(repoRoot, 'data', 'snapshots');
@@ -51,6 +55,9 @@ function parseArgs(argv) {
     else if (argv[i] === '--dry-run') args.dryRun = true;
     else if (argv[i] === '--gxrdb') args.gxrdb = argv[++i];
   }
+  // A missing config path would otherwise fall back to a public refresh.
+  if (argv.includes('--gxrdb') && !args.gxrdb?.endsWith('.json')) throw new Error('--gxrdb needs a config file');
+  if (args.gxrdb && args.server) throw new Error('--gxrdb previews its config\'s server; leave out --server');
   return args;
 }
 
@@ -77,16 +84,13 @@ async function fetchTable(bq, project, dataset, table, kind) {
 // their jobs have been collected. Unfinished jobs are left out of the totals
 // until a later collection sees them finish.
 async function fetchCompute(bq, gxrdb) {
-  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.centralDataset}.${name}\``;
+  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.publicationDataset}.${name}\``;
   const query = `
     SELECT m.created_month AS month, CAST(ROUND(m.allocated_core_hours, 2) AS STRING) AS allocated_core_hours
     FROM ${table('monthly_compute')} m
-    JOIN ${table('coverage')} c ON c.server_id = m.server_id AND c.source_epoch = m.source_epoch
-      AND c.family = 'jobs' AND c.creation_month = m.created_month
-    WHERE m.server_id = @server AND m.source_epoch = @epoch
-      AND m.created_month >= '1970-01-01' AND c.creation_month >= '1970-01-01'
-      AND c.status != 'collecting'
-      AND m.created_month < DATE_TRUNC(DATE(TIMESTAMP(JSON_VALUE(c.details_json, '$.collection.cutoff'))), MONTH)
+    JOIN ${table('published_job_months')} p ON p.server_id = m.server_id AND p.source_epoch = m.source_epoch
+      AND p.month = m.created_month
+    WHERE m.server_id = @server AND m.source_epoch = @epoch AND m.created_month >= '1970-01-01'
     ORDER BY month`;
   const [rows] = await bq.query({
     query,
@@ -110,7 +114,7 @@ async function fetchEngagement(bq, gxrdb) {
   const [rows] = await bq.query({
     query: `
       SELECT activity_month AS month, engaged_new, engaged - engaged_new AS engaged_returning, ${ENGAGEMENT_COLUMNS.join(', ')}
-      FROM \`${gxrdb.projectId}.${gxrdb.centralDataset}.monthly_engagement\`
+      FROM \`${gxrdb.projectId}.${gxrdb.publicationDataset}.monthly_engagement\`
       WHERE server_id = @server AND source_epoch = @epoch AND status = 'complete'
       ORDER BY month`,
     location: gxrdb.location,
@@ -135,7 +139,7 @@ async function fetchOutcomes(bq, gxrdb) {
   const [rows] = await bq.query({
     query: `
       SELECT created_month AS month, ${OUTCOME_COLUMNS.join(', ')}
-      FROM \`${gxrdb.projectId}.${gxrdb.centralDataset}.monthly_outcomes\`
+      FROM \`${gxrdb.projectId}.${gxrdb.publicationDataset}.monthly_outcomes\`
       WHERE server_id = @server AND source_epoch = @epoch AND status = 'complete'
       ORDER BY month`,
     location: gxrdb.location,
@@ -150,7 +154,7 @@ async function fetchOutcomes(bq, gxrdb) {
 }
 
 async function fetchStorage(bq, gxrdb) {
-  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.centralDataset}.${name}\``;
+  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.publicationDataset}.${name}\``;
   const [rows] = await bq.query({
     query: `
       SELECT FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', observation_time) AS observed_at,
@@ -175,13 +179,11 @@ async function fetchStorage(bq, gxrdb) {
 // can rank any selected range without carrying ~2,400 tools a month.
 const TOOL_CANDIDATES_PER_MONTH = 200;
 async function fetchTools(bq, gxrdb) {
-  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.centralDataset}.${name}\``;
+  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.publicationDataset}.${name}\``;
   const query = `
     WITH published AS (
-      SELECT c.creation_month AS month FROM ${table('coverage')} c
-      WHERE c.server_id = @server AND c.source_epoch = @epoch AND c.family = 'jobs'
-        AND c.creation_month >= '1970-01-01' AND c.status != 'collecting'
-        AND c.creation_month < DATE_TRUNC(DATE(TIMESTAMP(JSON_VALUE(c.details_json, '$.collection.cutoff'))), MONTH)
+      SELECT month FROM ${table('published_job_months')}
+      WHERE server_id = @server AND source_epoch = @epoch
     ), tools AS (
       SELECT t.created_month AS month,
         REGEXP_REPLACE(t.tool_id_raw, r'^(.*/repos/[^/]+/[^/]+/[^/]+)/[^/]+$', r'\\1') AS tool,
@@ -278,8 +280,12 @@ function mergeIntoMonths(tableRows, families = {}) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const registry = parse(await readFile(join(repoRoot, 'servers.yml'), 'utf8'));
-  const gxrdb = args.gxrdb ? JSON.parse(await readFile(join(repoRoot, args.gxrdb), 'utf8')) : null;
-  const only = gxrdb?.serverId ?? args.server;
+  const preview = Boolean(args.gxrdb);
+  const gxrdb = validateConfig(JSON.parse(await readFile(join(repoRoot, args.gxrdb ?? 'gxrdb/dev.json'), 'utf8')));
+  // The committed snapshots carry gxrdb figures only while the config
+  // publishes them; setting "publish": false takes them back out.
+  const gxrdbServer = preview || gxrdb.publish === true ? gxrdb.serverId : null;
+  const only = preview ? gxrdb.serverId : args.server;
   const servers = only ? registry.servers.filter((s) => s.id === only) : registry.servers;
 
   if (servers.length === 0) {
@@ -288,7 +294,7 @@ async function main() {
   }
 
   const bq = new BigQuery({ projectId: registry.project });
-  const snapshotDir = gxrdb ? localSnapshotDir : publicSnapshotDir;
+  const snapshotDir = preview ? localSnapshotDir : publicSnapshotDir;
   const generatedAt = new Date().toISOString();
   const failures = [];
   const indexEntries = [];
@@ -313,7 +319,7 @@ async function main() {
     const families = {};
     let tools = null;
     let storage = null;
-    if (gxrdb?.serverId === server.id) {
+    if (gxrdbServer === server.id) {
       try {
         families.compute = await fetchCompute(bq, gxrdb);
         console.log(`  ${server.id}: gxrdb compute → ${families.compute.size} months`);
@@ -362,7 +368,7 @@ async function main() {
     }
   }
 
-  if (!args.dryRun && !args.server && !gxrdb) {
+  if (!args.dryRun && !args.server && !preview) {
     const index = { schemaVersion: 1, generatedAt, servers: indexEntries };
     await writeFile(join(snapshotDir, 'index.json'), `${JSON.stringify(index, null, 2)}\n`);
   }

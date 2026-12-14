@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readJson, validateConfig, QueryBudget } from './lib.mjs';
 import { definitions } from './schema.mjs';
 import { processBundles, sameSchema } from './process.mjs';
+import { publicationViews } from './publication.mjs';
+import { datasetAccess } from './provision.mjs';
 
 const c = await readJson('gxrdb/dev.json');
 const skipMetadata = async () => {};
@@ -22,7 +24,21 @@ test('pilot config refuses unrelated datasets, colliding identities and unsafe i
     { centralServiceAccountId: c.orgServiceAccountId }, { maximumBytesBilled: '0' },
     { maximumBytesBilled: '1000000000001' }, { rebuildReserveBytes: c.maximumBytesBilled }, { rebuildReserveBytes: undefined }, { serverId: 'another-server' },
     { githubRepositoryId: "123' || true" },
+    { publicationDataset: c.centralDataset }, { publicationDataset: 'kui' }, { publish: 'yes' },
+    { publicationReaderServiceAccountId: c.centralServiceAccountId },
   ]) assert.throws(() => validateConfig({ ...c, ...patch }));
+});
+test('the publication reader sees only views of summaries, authorized on the central dataset', () => {
+  const views = publicationViews(c);
+  assert.deepEqual(Object.keys(views).sort(), ['monthly_compute', 'monthly_engagement', 'monthly_outcomes', 'monthly_storage', 'monthly_tools', 'published_job_months']);
+  for (const query of Object.values(views)) assert.doesNotMatch(query, /fact_|retained_|intake|receipts/);
+  assert.match(views.published_job_months, /^\s*SELECT server_id, source_epoch, creation_month AS month\s+FROM/);
+  const reader = `${c.publicationReaderServiceAccountId}@${c.projectId}.iam.gserviceaccount.com`;
+  assert.deepEqual(datasetAccess(c, 'me@example.org', 'publication'), [
+    { role: 'OWNER', userByEmail: 'me@example.org' }, { role: 'READER', userByEmail: reader }]);
+  const central = datasetAccess(c, 'me@example.org', 'central', ['monthly_compute']);
+  assert.ok(central.every((entry) => entry.userByEmail !== reader));
+  assert.deepEqual(central.at(-1), { view: { projectId: c.projectId, datasetId: c.publicationDataset, tableId: 'monthly_compute' } });
 });
 test('generated Node and Python warehouse schemas agree on field order and exact types', async () => {
   const contract = await readJson('schemas/gxrdb/export-v1.json');
