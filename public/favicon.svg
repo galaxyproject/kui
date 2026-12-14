@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- KUI: rising usage bars in the dashboard's chart colours on the header navy. -->
+  <rect width="32" height="32" rx="7" fill="#2c3143"/>
+  <rect x="6" y="16" width="5.5" height="9" rx="1.2" fill="#20b2c8"/>
+  <rect x="13.25" y="11" width="5.5" height="14" rx="1.2" fill="#ffc82c"/>
+  <rect x="20.5" y="6" width="5.5" height="19" rx="1.2" fill="#f4761f"/>
+  <rect x="5" y="26.5" width="22" height="1.8" rx="0.9" fill="#ffd700"/>
+</svg>

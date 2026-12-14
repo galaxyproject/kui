@@ -27,6 +27,9 @@ const fonts = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="icon" href={withBase('/favicon.svg')} type="image/svg+xml" />
+    <link rel="icon" href={withBase('/favicon.ico')} sizes="32x32" />
+    <link rel="apple-touch-icon" href={withBase('/apple-touch-icon.png')} />
     <link rel="preload" as="font" type="font/woff2" crossorigin
       href={withBase('/fonts/atkinson-hyperlegible-400-latin.woff2')} />
     <style is:inline set:html={fonts
