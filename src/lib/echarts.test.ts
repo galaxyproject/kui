@@ -64,6 +64,39 @@ describe('axisTooltip', () => {
     expect(text(html)).toContain('Engaged users|110|vs Jun 2025: 100 ▲ +10%');
   });
 
+  it('groups rows under section titles, with the total right after its parts', () => {
+    const html = axisTooltip(integer, {
+      sections: [
+        { title: 'Registrations', series: ['Registrations', 'Registrations trend'] },
+        {
+          title: 'Engaged users',
+          series: ['Returning', 'New', 'Engaged trend'],
+          total: { name: 'All engaged users', of: ['Returning', 'New'] },
+        },
+      ],
+    }).formatter([
+      param('Registrations', 50),
+      param('Returning', 90),
+      param('New', 20),
+      param('Registrations trend', 45),
+      param('Engaged trend', 100),
+      param('Other', 1),
+    ]);
+    expect(text(html)).toBe(
+      '|Jun 2026|Registrations|Registrations|50|Registrations trend|45|Engaged users|Returning|90|New|20|All engaged users|110|Engaged trend|100|Other|1|',
+    );
+  });
+
+  it('draws the given marker shape in the series colour', () => {
+    const html = axisTooltip(integer, { markers: { New: 'diamond' } }).formatter([
+      { ...param('New', 20), color: '#f4761f' },
+      param('Returning', 90),
+    ]);
+    expect(html).toContain('rotate(45deg)');
+    expect(html).toContain('#f4761f');
+    expect(html).toContain('data-series="Returning"');
+  });
+
   it('omits the total when only one series has data, since it would repeat it', () => {
     const html = axisTooltip(integer, { showTotal: true }).formatter([
       param('US', 100),

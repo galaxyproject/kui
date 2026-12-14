@@ -143,6 +143,8 @@ export interface BarSeries {
   /** Series sharing a group name stack into one bar beside the others; the
    *  tooltip adds a total row under the group name. */
   group?: string;
+  /** Legend and tooltip marker, for charts that set shapes per group. */
+  shape?: import('./echarts').MarkerShape;
 }
 
 export interface SnapshotIndexEntry {

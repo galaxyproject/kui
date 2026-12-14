@@ -9,10 +9,8 @@ import {
 } from '@lucide/vue';
 import DateRangePicker from '../controls/DateRangePicker.vue';
 import GroupedBarChart from '../charts/GroupedBarChart.vue';
-import LineChart from '../charts/LineChart.vue';
-import StackedBarChart from '../charts/StackedBarChart.vue';
 import ChartCard from '../cards/ChartCard.vue';
-import GaugeCard from '../cards/GaugeCard.vue';
+import BarListCard from '../cards/BarListCard.vue';
 import InsetStatCard from '../cards/InsetStatCard.vue';
 import SparkStatCard from '../cards/SparkStatCard.vue';
 import StatCard from '../cards/StatCard.vue';
@@ -20,7 +18,7 @@ import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
 import { bytes, compact, dayLabel, integer, monthLabel, percent, shiftMonth } from '../../lib/format';
 import { storageForRange } from '../../lib/storage';
-import { GALAXY_ACCENT, GALAXY_DARK, GALAXY_PRIMARY, INSET_MAX_MONTHS } from '../../lib/echarts';
+import { GALAXY_ACCENT, GALAXY_PRIMARY, INSET_MAX_MONTHS } from '../../lib/echarts';
 import {
   average,
   deltaByMonth,
@@ -39,6 +37,7 @@ import {
   series,
   sliceRange,
   sum,
+  ratio,
   ratioSeries,
   valueAt,
   type MetricKey,
@@ -71,8 +70,6 @@ const storageCaption = computed(() => {
   return `as of ${dayLabel(storage.value.observed_at)}`;
 });
 
-const totalRegistered = computed(() => latest(rows.value, 'total_registered'));
-const avgNewRegistrations = computed(() => average(series(rows.value, 'new_registrations')));
 
 const engagedAverage = computed(() => average(series(rows.value, 'engaged')));
 const engagedDayPlusAverage = computed(() => average(series(rows.value, 'engaged_day_plus')));
@@ -162,31 +159,41 @@ function shareChange(numerator: MetricKey, denominator: MetricKey) {
 // absolute value rather than becoming a delta.
 const toolsInstalled = computed(() => latest(rows.value, 'tool_installs'));
 
-// Green keeps engagement apart from the dark registrations bars beside it.
-const ENGAGED_GREEN = '#5ba85f';
+// Bright Galaxy hues, one per group: cyan for registrations, gold and orange
+// for engaged users. Each trend line is a darker shade of its group's hue.
+const USERS_COLORS = {
+  registrations: GALAXY_ACCENT,
+  registrationsTrend: '#0b6f80',
+  returning: '#ffc82c',
+  new: '#f4761f',
+  unsplit: '#ffe38a',
+  engagedTrend: '#9a4a07',
+};
 
 // Months with the gxrdb split show new and returning accounts; other months
 // keep the legacy engaged count as one unsplit bar.
 const hasEngagement = has('engaged_new');
-// The gauge compares like with like: only months that have the split, and
-// engaged accounts counted the same way (imported jobs aside).
-const splitRows = computed(() => rows.value.filter((record) => record.engagement?.engaged_new != null));
-const engagedNewAverage = computed(() => average(series(splitRows.value, 'engaged_new')));
-const engagedSplitAverage = computed(() =>
-  average(splitRows.value.map((r) => r.engagement!.engaged_new! + (r.engagement!.engaged_returning ?? 0))),
-);
-const registrationsSplitAverage = computed(() => average(series(splitRows.value, 'new_registrations')));
 const engagedBars = computed(() => {
   if (!hasEngagement.value) {
-    return [{ name: 'Engaged users', values: series(rows.value, 'engaged'), color: ENGAGED_GREEN }];
+    return [{ name: 'Engaged users', values: series(rows.value, 'engaged'), color: USERS_COLORS.returning, shape: 'diamond' as const }];
   }
   const split = (record: (typeof rows.value)[number]) => record.engagement?.engaged_new != null;
+  // A series with nothing in range would still take a legend entry.
   return [
-    { name: 'Returning engaged accounts', values: rows.value.map((r) => (split(r) ? r.engagement!.engaged_returning : null)), color: ENGAGED_GREEN, group: 'Engaged users' },
-    { name: 'New engaged accounts', values: rows.value.map((r) => (split(r) ? r.engagement!.engaged_new : null)), color: '#2f6f3a', group: 'Engaged users' },
-    { name: 'Engaged users (no split)', values: rows.value.map((r) => (split(r) ? null : (r.users?.engaged ?? null))), color: '#a9cfab', group: 'Engaged users' },
-  ];
+    { name: 'Returning users', values: rows.value.map((r) => (split(r) ? r.engagement!.engaged_returning : null)), color: USERS_COLORS.returning, group: 'Engaged users', shape: 'diamond' as const },
+    { name: 'New users', values: rows.value.map((r) => (split(r) ? r.engagement!.engaged_new : null)), color: USERS_COLORS.new, group: 'Engaged users', shape: 'diamond' as const },
+    { name: 'Engaged users (no split)', values: rows.value.map((r) => (split(r) ? null : (r.users?.engaged ?? null))), color: USERS_COLORS.unsplit, group: 'Engaged users', shape: 'diamond' as const },
+  ].filter((bar) => bar.values.some((value) => value !== null));
 });
+
+const USERS_SECTIONS = [
+  { title: 'Registrations', series: ['New registrations', 'Registrations, 12-month trend'] },
+  {
+    title: 'Engaged users',
+    series: ['Returning users', 'New users', 'Engaged users', 'Engaged users (no split)', 'Engaged users, 12-month trend'],
+    total: { name: 'All engaged users', of: ['Returning users', 'New users', 'Engaged users (no split)'] },
+  },
+];
 
 const jobsSubtitle = computed(() =>
   [
@@ -230,60 +237,45 @@ const LOYALTY: { key: MetricKey; months: number; age: string; window: number; co
   { key: 'loyal_60m', months: 60, age: '5+ years', window: 6, color: '#2f6f3a' },
   { key: 'loyal_120m', months: 120, age: '10+ years', window: 12, color: '#1f4f29' },
 ];
-const activeIn = (window: number, month: string) =>
-  window === 1 ? `ran a job in ${monthLabel(month)}` : `ran a job in the ${window} months to ${monthLabel(month)}`;
-const hasLoyalty = has('loyal_6m');
-const loyaltyCards = computed(() =>
-  LOYALTY.flatMap(({ key, months, age, window }) => {
+const loyalty = computed(() => {
+  const entries = LOYALTY.flatMap(({ key, age, window }) => {
     const entry = newestWithYearChange(props.snapshot.months, rows.value, key);
     if (!entry) return [];
     return [{
-      label: `Accounts ${age} old`,
-      value: compact(entry.value),
-      caption: `registered by ${monthLabel(shiftMonth(entry.month, -months))}; ${activeIn(window, entry.month)}`,
-      change: entry.change === null ? null : { percent: entry.change, label: `vs ${monthLabel(entry.priorMonth)}` },
+      label: age,
+      note: window === 1 ? 'last month' : `last ${window} mo`,
+      value: entry.value,
+      display: compact(entry.value),
+      change: entry.change,
+      month: entry.month,
+      priorMonth: entry.priorMonth,
     }];
-  }),
-);
-const LOYALTY_COLUMNS = ['', 'sm:grid-cols-1', 'sm:grid-cols-2', 'sm:grid-cols-3', 'sm:grid-cols-2 xl:grid-cols-4', 'sm:grid-cols-3 xl:grid-cols-5', 'sm:grid-cols-3 xl:grid-cols-6'];
-const loyaltyColumns = computed(() => LOYALTY_COLUMNS[loyaltyCards.value.length]);
-const loyaltyLines = computed(() =>
-  LOYALTY.map(({ key, age, window, color }) => ({
-    name: `${age} old, active ${window === 1 ? 'that month' : `within ${window} months`}`,
-    values: series(rows.value, key),
-    color,
-  })).filter((line) => line.values.some((value) => value !== null)),
-);
-const hasHabits = has('engaged_12m');
-// Most regular at the bottom of each bar.
-const habitBars = computed(() => [
-  { name: '7–12 months', values: series(rows.value, 'active_7_12_months'), color: '#1f4f29' },
-  { name: '4–6 months', values: series(rows.value, 'active_4_6_months'), color: '#418c49' },
-  { name: '2–3 months', values: series(rows.value, 'active_2_3_months'), color: '#7cbf81' },
-  { name: '1 month', values: series(rows.value, 'active_1_month'), color: '#bfe0c1' },
-]);
+  });
+  if (!entries.length) return null;
+  const { month, priorMonth } = entries[entries.length - 1];
+  return {
+    rows: entries,
+    changeLabel: `vs ${monthLabel(priorMonth)}`,
+    caption: `accounts registered at least that long before the end of ${monthLabel(month)} that ran a job in the period shown`,
+  };
+});
 const retention = computed(() => latestInSeries(months.value, retentionSeries(props.snapshot.months, rows.value)));
 const retentionYearBefore = computed(() => {
   if (!retention.value) return null;
   const prior = recordsAt(props.snapshot.months, [shiftMonth(retention.value.month, YEAR)]);
   return retentionSeries(props.snapshot.months, prior)[0];
 });
+// Names both 12-month periods and the counts behind the share.
 const retentionCaption = computed(() => {
-  if (!retention.value) return 'no data in range';
-  const yearBefore = shiftMonth(retention.value.month, YEAR);
-  const prior = retentionYearBefore.value === null ? '' : `; ${percent(retentionYearBefore.value)} a year earlier`;
-  return `of accounts active in the 12 months to ${monthLabel(yearBefore)} were active again in the 12 months to ${monthLabel(retention.value.month)}${prior}`;
-});
-const regular = computed(() => {
-  const newest = latestInSeries(months.value, series(rows.value, 'engaged_12m'));
-  if (!newest) return null;
-  const record = rows.value.find((r) => r.month === newest.month)!;
-  const often = [valueAt(record, 'active_4_6_months'), valueAt(record, 'active_7_12_months')];
-  return {
-    month: newest.month,
-    value: often.some((v) => v === null) ? null : often[0]! + often[1]!,
-    max: newest.value,
-  };
+  if (!retention.value) return '';
+  const month = retention.value.month;
+  const yearBefore = shiftMonth(month, YEAR);
+  const period = (end: string) => `${monthLabel(shiftMonth(end, -11))}–${monthLabel(end)}`;
+  const [now] = recordsAt(props.snapshot.months, [month]);
+  const [before] = recordsAt(props.snapshot.months, [yearBefore]);
+  const base = before ? valueAt(before, 'engaged_12m') : null;
+  const retained = now ? valueAt(now, 'retained_12m') : null;
+  return `Of the ${compact(base)} accounts that ran a job in ${period(yearBefore)}, ${compact(retained)} ran one again in ${period(month)}.`;
 });
 
 // The headline strip: the newest month in range for each figure, compared
@@ -385,12 +377,12 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
     </section>
 
     <!-- Users -->
-    <section v-if="hasUsers || hasLoyalty || hasHabits">
+    <section v-if="hasUsers">
       <h2 class="section-heading">
         Users
         <span class="text-sm font-normal text-galaxy-muted">(engaged = ran a job)</span>
       </h2>
-      <div v-if="hasUsers" class="grid gap-6 lg:grid-cols-3">
+      <div class="grid gap-6 lg:grid-cols-3">
         <ChartCard
           class="lg:col-span-2"
           title="New registrations and engaged users per month"
@@ -398,97 +390,72 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
         >
           <GroupedBarChart
             :months="months"
-            :bars="[{ name: 'New registrations', values: series(rows, 'new_registrations'), color: GALAXY_DARK }, ...engagedBars]"
+            :bars="[
+              {
+                name: 'New registrations',
+                values: series(rows, 'new_registrations'),
+                color: USERS_COLORS.registrations,
+                shape: 'square',
+              },
+              ...engagedBars,
+            ]"
             :comparison="
               yearOverYear({
                 'New registrations': 'new_registrations',
                 'Engaged users': 'engaged',
+                'All engaged users': 'engaged',
                 'Engaged users (no split)': 'engaged',
               })
             "
             :trends="[
-              { name: 'New registrations, 12-month trend', values: trendSeries('new_registrations'), color: GALAXY_DARK },
-              { name: 'Engaged users, 12-month trend', values: trendSeries('engaged'), color: ENGAGED_GREEN },
+              {
+                name: 'Registrations, 12-month trend',
+                values: trendSeries('new_registrations'),
+                color: USERS_COLORS.registrationsTrend,
+                shape: 'line',
+              },
+              {
+                name: 'Engaged users, 12-month trend',
+                values: trendSeries('engaged'),
+                color: USERS_COLORS.engagedTrend,
+                shape: 'line',
+              },
             ]"
-            height="h-80"
+            :sections="USERS_SECTIONS"
+            height="h-[38rem]"
           />
         </ChartCard>
-        <div class="grid content-start gap-6">
-          <StatCard
-            label="Avg. monthly new registrations"
-            :value="integer(avgNewRegistrations)"
-            caption="mean over selected range"
-            :change="averageChange('new_registrations')"
-            size="md"
+        <!-- The list card takes the remaining height, so both columns end together. -->
+        <div class="flex flex-col gap-6">
+          <InsetStatCard
+            label="Engaged >1 day"
+            :insets="[
+              { label: 'Of engaged users', value: percent(ratio(engagedDayPlusAverage, engagedAverage)) },
+              { label: 'Monthly average', value: compact(engagedDayPlusAverage) },
+            ]"
+            caption="ran jobs on more than one day in the month"
+            :change="averageChange('engaged_day_plus')"
           />
-          <GaugeCard
-            v-if="hasEngagement"
-            label="Avg. new engaged users"
-            :value="engagedNewAverage"
-            :max="engagedSplitAverage"
-            caption="of engaged users"
-            :secondary="{ label: 'of new registrations', max: registrationsSplitAverage }"
+          <InsetStatCard
+            v-if="retention"
+            label="12-month retention"
+            :insets="[
+              { label: 'Came back', value: percent(retention.value) },
+              { label: 'A year earlier', value: percent(retentionYearBefore) },
+            ]"
+            :caption="retentionCaption"
           />
-          <GaugeCard
-            label="Avg. engaged >1 day"
-            :value="engagedDayPlusAverage"
-            :max="engagedAverage"
-            caption="of engaged users"
+          <BarListCard
+            v-if="loyalty"
+            class="flex-1"
+            label="Long-standing active accounts"
+            :rows="loyalty.rows"
+            :change-label="loyalty.changeLabel"
+            :caption="loyalty.caption"
+            :color="USERS_COLORS.new"
           />
         </div>
       </div>
-
-      <template v-if="hasLoyalty || hasHabits">
-        <h3 :class="['mb-4 text-lg font-bold', hasUsers ? 'mt-10' : '']">Long-standing users</h3>
-        <template v-if="hasLoyalty">
-          <div :class="['grid gap-6', loyaltyColumns]">
-            <StatCard
-              v-for="card in loyaltyCards"
-              :key="card.label"
-              :label="card.label"
-              :value="card.value"
-              :caption="card.caption"
-              :change="card.change"
-              size="md"
-            />
-          </div>
-          <div class="mt-6 grid gap-6 lg:grid-cols-3">
-            <ChartCard
-              :class="retention ? 'lg:col-span-2' : 'lg:col-span-3'"
-              title="Active accounts by account age"
-              subtitle="age at each month's end; each line counts accounts that ran a job within the stated months up to then"
-            >
-              <LineChart :months="months" :lines="loyaltyLines" height="h-80" />
-            </ChartCard>
-            <div v-if="retention" class="grid content-start gap-6">
-              <StatCard
-                label="12-month retention"
-                :value="percent(retention.value)"
-                :caption="retentionCaption"
-                size="md"
-              />
-            </div>
-          </div>
-        </template>
-        <div v-if="hasHabits" :class="['grid gap-6 lg:grid-cols-3', hasLoyalty ? 'mt-6' : '']">
-          <ChartCard
-            class="lg:col-span-2"
-            title="Last year's engaged accounts by months active"
-            subtitle="how many of the trailing 12 months each account ran a job in"
-          >
-            <StackedBarChart :months="months" :bars="habitBars" />
-          </ChartCard>
-          <div class="grid content-start gap-6">
-            <GaugeCard
-              v-if="regular"
-              label="Active in 4 or more months"
-              :value="regular.value"
-              :max="regular.max"
-              :caption="`of accounts active in the 12 months to ${monthLabel(regular.month)}`"
-            />
-          </div>
-        </div>
-      </template>
     </section>
 
     <!-- Jobs and compute -->

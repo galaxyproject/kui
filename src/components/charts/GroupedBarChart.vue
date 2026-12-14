@@ -9,6 +9,9 @@ import {
   GALAXY_ALERT,
   GALAXY_TREND,
   INSET_MAX_MONTHS,
+  LEGEND_ICON,
+  type MarkerShape,
+  type TooltipSection,
   PRIOR_YEAR_SERIES,
   TREND_SERIES,
   type TooltipComparison,
@@ -43,6 +46,8 @@ const props = withDefaults(
      *  prior year holds no data. */
     ghost?: Series | null;
     ghostStyle?: 'cap' | 'inset';
+    /** Tooltip rows grouped under headings; also orders the legend. */
+    sections?: TooltipSection[] | null;
     stack?: boolean;
     percentAxis?: boolean;
     height?: string;
@@ -56,6 +61,7 @@ const props = withDefaults(
     comparison: null,
     ghost: null,
     ghostStyle: 'cap',
+    sections: null,
     stack: false,
     percentAxis: false,
     height: 'h-72',
@@ -227,6 +233,24 @@ const option = computed(() => {
       .map((trend) => trendLine(trend.name, trend.values, trend.color ?? GALAXY_TREND)),
   ];
 
+  // Shapes given on bars and trend lines replace the default markers, so a
+  // group reads as one in the legend and tooltip.
+  const shaped = [...props.bars, ...(props.trends ?? [])].filter((series) => series.shape);
+  const markers: Record<string, MarkerShape> = Object.fromEntries(shaped.map((series) => [series.name, series.shape!]));
+  const legendNames = [...backdropSeries, ...ghostSeries, ...barSeries, ...lineSeries, ...trendSeries].map((series) => series.name);
+  const ordered = props.sections
+    ? [
+        ...props.sections.flatMap((section) => section.series.filter((name) => legendNames.includes(name))),
+        ...legendNames.filter((name) => !props.sections!.some((section) => section.series.includes(name))),
+      ]
+    : legendNames;
+  const legendData = shaped.length
+    ? ordered.map((name) => {
+        const shape = markers[name];
+        return shape ? { name, icon: LEGEND_ICON[shape] } : { name };
+      })
+    : undefined;
+
   return {
     ...base,
     xAxis:
@@ -256,9 +280,12 @@ const option = computed(() => {
       comparison: props.comparison,
       // The comparison line under each row already states last year's value.
       omitSeries: [PRIOR_YEAR_SERIES],
+      sections: props.sections ?? [],
+      markers,
     }),
     legend: {
       ...base.legend,
+      ...(legendData ? { data: legendData } : {}),
       show:
         props.bars.length > 1 ||
         Boolean(props.line) ||

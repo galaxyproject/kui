@@ -21,6 +21,45 @@ export interface TooltipParam {
   marker: string;
   seriesName: string;
   value: number | null | undefined;
+  color?: string;
+}
+
+/** Marker drawn beside a series in the legend and tooltip. Distinct shapes
+ *  keep groups of series apart where colours alone could be confused. */
+export type MarkerShape = 'square' | 'diamond' | 'circle' | 'triangle' | 'line';
+
+/** The ECharts legend icon for each shape. The line is a thin bar; its two
+ *  leading moves stretch the path's bounds to a square, so ECharts, which fits
+ *  icons to the legend's square item size, does not stretch it into one. */
+export const LEGEND_ICON: Record<MarkerShape, string> = {
+  square: 'rect',
+  diamond: 'diamond',
+  circle: 'circle',
+  triangle: 'triangle',
+  line: 'path://M0,0 M12,12 M0,5 L12,5 L12,7.5 L0,7.5 Z',
+};
+
+export function markerHtml(shape: MarkerShape, color: string): string {
+  const base = 'display:inline-block;margin-right:6px;vertical-align:middle;';
+  switch (shape) {
+    case 'square':
+      return `<span style="${base}width:10px;height:10px;background:${color}"></span>`;
+    case 'diamond':
+      return `<span style="${base}width:8px;height:8px;margin-left:1px;margin-right:7px;background:${color};transform:rotate(45deg)"></span>`;
+    case 'circle':
+      return `<span style="${base}width:10px;height:10px;border-radius:50%;background:${color}"></span>`;
+    case 'triangle':
+      return `<span style="${base}width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:9px solid ${color}"></span>`;
+    case 'line':
+      return `<span style="${base}width:12px;height:3px;border-radius:2px;background:${color}"></span>`;
+  }
+}
+
+/** A titled block of tooltip rows, with an optional total of some of them. */
+export interface TooltipSection {
+  title: string;
+  series: string[];
+  total?: { name: string; of: string[] };
 }
 
 /** An earlier period to hold each bar against, keyed by series name and
@@ -54,6 +93,8 @@ export function axisTooltip(
     groupTotals = [],
     comparison = null,
     omitSeries = [],
+    sections = [],
+    markers = {},
   }: {
     showTotal?: boolean;
     /** The series the total adds up; all shown series when not given. */
@@ -62,6 +103,10 @@ export function axisTooltip(
     groupTotals?: { name: string; series: string[] }[];
     comparison?: TooltipComparison | null;
     omitSeries?: string[];
+    /** Rows grouped under headings, in this order; series in no section follow. */
+    sections?: TooltipSection[];
+    /** Marker shape per series, in place of ECharts' default dot. */
+    markers?: Record<string, MarkerShape>;
   } = {},
 ) {
   return {
@@ -106,9 +151,34 @@ export function axisTooltip(
         const delta = change === null ? '' : ` ${arrow} ${signedPercent(change)}`;
         return `${main}<div style="margin-left:18px;color:${AXIS_TEXT};font-size:11px">vs ${comparedMonth}: ${format(prior)}${delta}</div>`;
       };
-      const rows = present.map((param) =>
-        compared(row(param.marker, param.seriesName, format(param.value)), param.seriesName, param.value, param.dataIndex),
-      );
+      const marker = (param: TooltipParam) => {
+        const shape = markers[param.seriesName];
+        return shape && param.color ? markerHtml(shape, param.color) : param.marker;
+      };
+      const seriesRow = (param: TooltipParam & { value: number }) =>
+        compared(row(marker(param), param.seriesName, format(param.value)), param.seriesName, param.value, param.dataIndex);
+
+      if (sections.length) {
+        const blocks = sections.flatMap((section) => {
+          const members = section.series.flatMap((name) => present.filter((param) => param.seriesName === name));
+          if (!members.length) return [];
+          const parts = members.filter((param) => section.total?.of.includes(param.seriesName));
+          // The total follows the last series it adds up, ahead of any trend.
+          const lines = members.flatMap((param) => {
+            const own = seriesRow(param);
+            if (!section.total || parts.length < 2 || param !== parts[parts.length - 1]) return [own];
+            const total = parts.reduce((sum, part) => sum + part.value, 0);
+            return [own, compared(row('', section.total.name, format(total), true), section.total.name, total, param.dataIndex)];
+          });
+          const title = `<div style="margin-top:6px;color:${AXIS_TEXT};font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em">${section.title}</div>`;
+          return [title + lines.join('')];
+        });
+        const listed = new Set(sections.flatMap((section) => section.series));
+        const rest = present.filter((param) => !listed.has(param.seriesName)).map(seriesRow);
+        return header + blocks.join('') + rest.join('');
+      }
+
+      const rows = present.map(seriesRow);
       for (const group of groupTotals) {
         const parts = present.filter((param) => group.series.includes(param.seriesName));
         if (parts.length < 2) continue;
