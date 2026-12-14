@@ -54,3 +54,15 @@ export function rankTools(
     .slice(0, limit)
     .map(([id, total]) => ({ id, ...toolLabel(id), ...total }));
 }
+
+/** The listed tools matching every word of `query` in their name, repository
+ *  or full ID, each with its rank in the full list. */
+export function searchListed(ranked: RankedTool[], query: string): { tool: RankedTool; rank: number }[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return ranked
+    .map((tool, index) => ({ tool, rank: index + 1 }))
+    .filter(({ tool }) => {
+      const text = `${tool.name} ${tool.repository ?? ''} ${tool.id}`.toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+}
