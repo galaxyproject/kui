@@ -35,6 +35,7 @@ import {
   type AggregateInput,
 } from '../../lib/aggregate';
 import {
+  average,
   hasData,
   latest,
   percentChange,
@@ -219,6 +220,9 @@ const usersComparison = computed(() => {
 function newestReported(key: MetricKey) {
   return [...months.value].reverse().find((month) => networkValueAt(props.inputs, month, key) !== null) ?? null;
 }
+// The same 12-month comparison for every month in range, pooled over the
+// servers reporting it, so the card follows the selected range.
+const retentionInRange = computed(() => months.value.map((month) => networkRetention(props.inputs, month)?.share ?? null));
 const retention = computed(() => {
   const month = [...months.value].reverse().find((m) => networkRetention(props.inputs, m)) ?? null;
   if (!month) return null;
@@ -226,8 +230,9 @@ const retention = computed(() => {
   const yearBefore = shiftMonth(month, YEAR);
   const period = (end: string) => `${monthLabel(shiftMonth(end, -11))}–${monthLabel(end)}`;
   return {
+    month,
     share: now.share,
-    prior: networkRetention(props.inputs, yearBefore)?.share ?? null,
+    average: average(retentionInRange.value),
     caption: caption(
       `Of the ${compact(now.base)} accounts that ran a job in ${period(yearBefore)}, ${compact(now.retained)} ran one again in ${period(month)}`,
       missingNote('retained_12m'),
@@ -420,9 +425,10 @@ const contentTotals = computed(() =>
             v-if="retention"
             label="12-month retention"
             :insets="[
-              { label: 'Came back', value: percent(retention.share) },
-              { label: 'A year earlier', value: percent(retention.prior) },
+              { label: monthLabel(retention.month), value: percent(retention.share) },
+              { label: 'Range average', value: percent(retention.average) },
             ]"
+            :trend="{ months, values: retentionInRange, format: percent, color: USERS_COLORS.new }"
             :caption="retention.caption"
           />
           <BarListCard

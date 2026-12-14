@@ -242,12 +242,10 @@ const loyalty = computed(() => {
     caption: `accounts registered at least that long before the end of ${monthLabel(month)} that ran a job in the period shown`,
   };
 });
-const retention = computed(() => latestInSeries(months.value, retentionSeries(props.snapshot.months, rows.value)));
-const retentionYearBefore = computed(() => {
-  if (!retention.value) return null;
-  const prior = recordsAt(props.snapshot.months, [shiftMonth(retention.value.month, YEAR)]);
-  return retentionSeries(props.snapshot.months, prior)[0];
-});
+// The same 12-month comparison for every month in range, so the card follows
+// the selected range: the newest value, the range average and the line.
+const retentionInRange = computed(() => retentionSeries(props.snapshot.months, rows.value));
+const retention = computed(() => latestInSeries(months.value, retentionInRange.value));
 // Names both 12-month periods and the counts behind the share.
 const retentionCaption = computed(() => {
   if (!retention.value) return '';
@@ -430,9 +428,10 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
             v-if="retention"
             label="12-month retention"
             :insets="[
-              { label: 'Came back', value: percent(retention.value) },
-              { label: 'A year earlier', value: percent(retentionYearBefore) },
+              { label: monthLabel(retention.month), value: percent(retention.value) },
+              { label: 'Range average', value: percent(average(retentionInRange)) },
             ]"
+            :trend="{ months, values: retentionInRange, format: percent, color: USERS_COLORS.new }"
             :caption="retentionCaption"
           />
           <BarListCard
