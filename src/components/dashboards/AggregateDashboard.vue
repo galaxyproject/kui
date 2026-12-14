@@ -10,6 +10,7 @@ import InsetStatCard from '../cards/InsetStatCard.vue';
 import ServersTable from '../cards/ServersTable.vue';
 import StatCard from '../cards/StatCard.vue';
 import TopToolsCard from '../cards/TopToolsCard.vue';
+import { GALAXY_PRIMARY, INSET_MAX_MONTHS } from '../../lib/echarts';
 import { useMonthRange } from '../../lib/useMonthRange';
 import { LOYALTY, loyaltyNote, USERS_COLORS, USERS_SECTIONS } from '../../lib/users';
 import { bytes, compact, dayLabel, monthLabel, percent, shiftMonth } from '../../lib/format';
@@ -20,6 +21,7 @@ import {
   mixedMonths,
   networkAverage,
   networkEngagedSplit,
+  networkMatchedPriorSeries,
   networkPriorSeries,
   networkRetention,
   networkSeries,
@@ -474,9 +476,14 @@ const contentTotals = computed(() =>
           class="lg:col-span-2"
           :title="jobsMetric === 'month_jobs' ? 'Jobs per month' : 'Allocated core-hours per month'"
           :subtitle="
-            jobsMetric === 'month_jobs'
-              ? 'by server'
-              : `runtime × allocated cores, by job creation month; ${reportingNote(computeReporting)}`
+            [
+              jobsMetric === 'month_jobs'
+                ? 'by server'
+                : `runtime × allocated cores, by job creation month; ${reportingNote(computeReporting)}`,
+              months.length <= INSET_MAX_MONTHS ? 'pale inner bar: the same servers a year earlier' : '',
+            ]
+              .filter(Boolean)
+              .join('; ')
           "
         >
           <template v-if="jobsMetricOptions.length > 1" #actions>
@@ -500,6 +507,8 @@ const contentTotals = computed(() =>
             :months="months"
             :bars="byServer(jobsMetric, jobsChartInputs)"
             :comparison="yearOverYear(jobsMetric, jobsChartInputs)"
+            :ghost="networkMatchedPriorSeries(jobsChartInputs, months, jobsMetric)"
+            :ghost-color="GALAXY_PRIMARY"
             height="h-[28rem]"
           />
         </ChartCard>

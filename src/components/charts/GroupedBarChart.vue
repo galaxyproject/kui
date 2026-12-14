@@ -46,6 +46,9 @@ const props = withDefaults(
      *  prior year holds no data. */
     ghost?: Series | null;
     ghostStyle?: 'cap' | 'inset';
+    /** Base colour of the inset, tinted; the first series' colour by default.
+     *  Stacked bars of several colours need a neutral one. */
+    ghostColor?: string | null;
     /** Tooltip rows grouped under headings; also orders the legend. */
     sections?: TooltipSection[] | null;
     stack?: boolean;
@@ -61,6 +64,7 @@ const props = withDefaults(
     comparison: null,
     ghost: null,
     ghostStyle: 'cap',
+    ghostColor: null,
     sections: null,
     stack: false,
     percentAxis: false,
@@ -134,7 +138,7 @@ const option = computed(() => {
   // centred on each month at their own widths.
   const backdropAxis = props.backdrop ? 1 : null;
   const insetAxis = inset.value ? (props.backdrop ? 2 : 1) : null;
-  const insetColor = props.bars[0]?.color ?? SERIES_COLORS[0];
+  const insetColor = props.ghostColor ?? props.bars[0]?.color ?? SERIES_COLORS[0];
   const ghostSeries = ghostValues.value && insetAxis !== null
     ? [
         {

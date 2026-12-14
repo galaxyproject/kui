@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import GroupedBarChart from './GroupedBarChart.vue';
 import type { TooltipComparison } from '../../lib/echarts';
+import type { Series } from '../../lib/metrics';
 import type { BarSeries } from '../../lib/types';
 
 const props = withDefaults(
@@ -9,8 +10,11 @@ const props = withDefaults(
     bars: BarSeries[];
     comparison?: TooltipComparison | null;
     height?: string;
+    /** The stack's total a year earlier, drawn as a pale inner bar. */
+    ghost?: Series | null;
+    ghostColor?: string | null;
   }>(),
-  { comparison: null, height: 'h-80' },
+  { comparison: null, height: 'h-80', ghost: null, ghostColor: null },
 );
 </script>
 
@@ -21,5 +25,8 @@ const props = withDefaults(
     :comparison="props.comparison"
     stack
     :height="props.height"
+    :ghost="props.ghost"
+    ghost-style="inset"
+    :ghost-color="props.ghostColor"
   />
 </template>

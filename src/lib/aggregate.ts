@@ -145,6 +145,19 @@ export function networkPriorSeries(inputs: AggregateInput[], months: string[], k
   });
 }
 
+/** The year-earlier sum for each month over the servers that report both
+ *  that month and the one a year before; null when none does. */
+export function networkMatchedPriorSeries(inputs: AggregateInput[], months: string[], key: MetricKey): Series {
+  const current = seriesByServer(inputs, months, key);
+  const prior = seriesByServer(inputs, months.map((month) => shiftMonth(month, -12)), key);
+  return months.map((_, i) => {
+    const both = current.flatMap((s, server) =>
+      s.values[i] !== null && prior[server].values[i] !== null ? [prior[server].values[i]!] : [],
+    );
+    return both.length ? both.reduce((total, value) => total + value, 0) : null;
+  });
+}
+
 export interface StorageTotal {
   bytes: number | null;
   contributions: { server: string; observation: StorageObservation }[];

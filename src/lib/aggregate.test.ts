@@ -3,6 +3,7 @@ import {
   headlineTotal,
   networkAverage,
   networkEngagedSplit,
+  networkMatchedPriorSeries,
   networkPriorSeries,
   networkRetention,
   networkSeries,
@@ -164,6 +165,16 @@ describe('network job figures', () => {
 describe('networkSeries', () => {
   it('sums the servers that reported each month', () => {
     expect(networkSeries(inputs, ['2026-01', '2026-02', '2026-04'], 'total_registered')).toEqual([100, 115, null]);
+  });
+});
+
+describe('networkMatchedPriorSeries', () => {
+  it('sums last year over the servers that report both months', () => {
+    const yearly: AggregateInput[] = [
+      { ...inputs[0], snapshot: { ...inputs[0].snapshot, months: [record('2025-02', 90), record('2026-02', 110)] } },
+      { ...inputs[1], snapshot: { ...inputs[1].snapshot, months: [record('2026-02', 5)] } },
+    ];
+    expect(networkMatchedPriorSeries(yearly, ['2026-02', '2026-03'], 'total_registered')).toEqual([90, null]);
   });
 });
 
