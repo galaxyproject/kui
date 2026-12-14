@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { CalendarDays, ChevronLeft, ChevronRight } from '@lucide/vue';
 import { monthLabel } from '../../lib/format';
+import type { MonthRange } from '../../lib/useMonthRange';
 
 const props = defineProps<{
   /** Selected month, YYYY-MM. */
@@ -10,9 +11,13 @@ const props = defineProps<{
   months: string[];
   /** Id of the element naming this picker, e.g. its "From" label. */
   labelledby: string;
+  /** Whole ranges offered under the months, e.g. the last three months. */
+  periods?: { label: string; title: string; range: MonthRange; active: boolean }[];
+  /** Names what the periods are anchored to, e.g. "Ending Nov 2026". */
+  periodsHeading?: string;
 }>();
 
-const emit = defineEmits<{ 'update:modelValue': [string] }>();
+const emit = defineEmits<{ 'update:modelValue': [string]; period: [MonthRange] }>();
 
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
@@ -43,6 +48,10 @@ function close(refocus = false) {
 }
 function choose(month: string) {
   emit('update:modelValue', month);
+  close(true);
+}
+function choosePeriod(range: MonthRange) {
+  emit('period', range);
   close(true);
 }
 
@@ -112,6 +121,28 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
         >
           {{ cell.name }}
         </button>
+      </div>
+      <div v-if="periods?.length" class="mt-3 border-t border-galaxy-border pt-3">
+        <div v-if="periodsHeading" class="mb-2 text-xs text-galaxy-muted">{{ periodsHeading }}</div>
+        <div class="grid grid-cols-4 gap-1">
+          <button
+            v-for="period in periods"
+            :key="period.label"
+            type="button"
+            :title="period.title"
+            :aria-label="period.title"
+            :aria-pressed="period.active"
+            :class="[
+              'rounded-md px-1 py-1 text-xs font-bold',
+              period.active
+                ? 'bg-galaxy-primary text-white'
+                : 'border border-galaxy-border text-galaxy-primary hover:bg-galaxy-bg',
+            ]"
+            @click="choosePeriod(period.range)"
+          >
+            {{ period.label }}
+          </button>
+        </div>
       </div>
     </div>
   </div>

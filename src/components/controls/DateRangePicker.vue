@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from '@lucide/vue';
 import MonthPicker from './MonthPicker.vue';
+import { monthLabel, shiftMonth } from '../../lib/format';
 import { rangeLength, shiftRange, type MonthRange } from '../../lib/useMonthRange';
 
 const props = defineProps<{
@@ -51,6 +52,30 @@ function shift(step: number) {
   if (shifted) emit('update:modelValue', shifted);
 }
 
+// Common spans ending at the To month, offered in both month pickers. Year
+// spans count both ends, as the presets do: one year is 13 months.
+const PERIODS = [
+  { label: '3M', months: 3, name: 'Last 3 months' },
+  { label: 'YTD', months: null, name: 'Year to date' },
+  { label: '1Y', months: 13, name: 'One year' },
+  { label: '3Y', months: 37, name: 'Three years' },
+];
+const periods = computed(() => {
+  const to = props.modelValue.to;
+  const first = props.months[0] ?? to;
+  return PERIODS.map(({ label, months, name }) => {
+    const start = months === null ? `${to.slice(0, 4)}-01` : shiftMonth(to, -(months - 1));
+    const from = start < first ? first : start;
+    return {
+      label,
+      title: `${name}: ${monthLabel(from)} to ${monthLabel(to)}`,
+      range: { from, to },
+      active: props.modelValue.from === from,
+    };
+  });
+});
+const periodsHeading = computed(() => `Ending ${monthLabel(props.modelValue.to)}`);
+
 const STEP_CLASS =
   'rounded-md border border-galaxy-border bg-white p-1 text-galaxy-primary hover:bg-galaxy-bg disabled:cursor-not-allowed disabled:opacity-40';
 const backSteps = computed(() => [
@@ -90,7 +115,10 @@ function update(key: keyof MonthRange, value: string) {
         :model-value="modelValue.from"
         :months="fromOptions"
         labelledby="range-from"
+        :periods="periods"
+        :periods-heading="periodsHeading"
         @update:model-value="update('from', $event)"
+        @period="emit('update:modelValue', $event)"
       />
     </div>
 
@@ -100,7 +128,10 @@ function update(key: keyof MonthRange, value: string) {
         :model-value="modelValue.to"
         :months="toOptions"
         labelledby="range-to"
+        :periods="periods"
+        :periods-heading="periodsHeading"
         @update:model-value="update('to', $event)"
+        @period="emit('update:modelValue', $event)"
       />
     </div>
 
