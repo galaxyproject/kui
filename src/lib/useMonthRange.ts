@@ -1,4 +1,4 @@
-import { ref, watch, type Ref } from 'vue';
+import { onMounted, ref, watch, type Ref } from 'vue';
 
 export interface MonthRange {
   from: string;
@@ -32,13 +32,17 @@ export function useMonthRange(allMonths: string[], defaultMonthsBack = 13): Ref<
   const last = allMonths[allMonths.length - 1] ?? '';
   const defaultFrom = allMonths[Math.max(0, allMonths.length - defaultMonthsBack)] ?? last;
 
-  const params = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
-  const range = ref<MonthRange>({
-    from: clamp(params?.get('from') ?? null, allMonths, defaultFrom),
-    to: clamp(params?.get('to') ?? null, allMonths, last),
+  // The page is built with the default range, so the first client render must
+  // match it; a range from the URL is applied once mounted. Reading the URL
+  // during setup instead leaves hydration mismatches that Vue does not
+  // correct, such as a preset still highlighted for another range.
+  const range = ref<MonthRange>({ from: defaultFrom, to: last });
+  onMounted(() => {
+    const params = new URLSearchParams(window.location.search);
+    const from = clamp(params.get('from'), allMonths, defaultFrom);
+    const to = clamp(params.get('to'), allMonths, last);
+    if (from !== range.value.from || to !== range.value.to) range.value = from > to ? { from: defaultFrom, to } : { from, to };
   });
-
-  if (range.value.from > range.value.to) range.value.from = defaultFrom;
 
   watch(
     range,
