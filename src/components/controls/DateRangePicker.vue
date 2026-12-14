@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { ChevronLeft, ChevronRight } from '@lucide/vue';
 import { monthLabel } from '../../lib/format';
-import type { MonthRange } from '../../lib/useMonthRange';
+import { shiftRange, type MonthRange } from '../../lib/useMonthRange';
 
 const props = defineProps<{
   months: string[];
@@ -39,6 +40,14 @@ function activePreset(monthsBack: number): boolean {
   return props.modelValue.from === start && props.modelValue.to === last.value;
 }
 
+// Moves the whole range a month at a time, keeping its length, so the
+// headline month can step back without editing both ends.
+const canShift = (step: number) => shiftRange(props.months, props.modelValue, step) !== null;
+function shift(step: number) {
+  const shifted = shiftRange(props.months, props.modelValue, step);
+  if (shifted) emit('update:modelValue', shifted);
+}
+
 function update(key: keyof MonthRange, value: string) {
   emit('update:modelValue', { ...props.modelValue, [key]: value });
 }
@@ -46,6 +55,16 @@ function update(key: keyof MonthRange, value: string) {
 
 <template>
   <div class="flex flex-wrap items-center gap-3">
+    <button
+      type="button"
+      class="rounded-md border border-galaxy-border bg-white p-1 text-galaxy-primary hover:bg-galaxy-bg disabled:cursor-not-allowed disabled:opacity-40"
+      :disabled="!canShift(-1)"
+      aria-label="Shift range back a month"
+      title="Shift range back a month"
+      @click="shift(-1)"
+    >
+      <ChevronLeft class="size-4" aria-hidden="true" />
+    </button>
     <div class="flex items-center gap-2">
       <label class="text-sm text-galaxy-muted" for="range-from">From</label>
       <select
@@ -73,6 +92,16 @@ function update(key: keyof MonthRange, value: string) {
         </option>
       </select>
     </div>
+    <button
+      type="button"
+      class="rounded-md border border-galaxy-border bg-white p-1 text-galaxy-primary hover:bg-galaxy-bg disabled:cursor-not-allowed disabled:opacity-40"
+      :disabled="!canShift(1)"
+      aria-label="Shift range forward a month"
+      title="Shift range forward a month"
+      @click="shift(1)"
+    >
+      <ChevronRight class="size-4" aria-hidden="true" />
+    </button>
 
     <div class="flex gap-1">
       <button

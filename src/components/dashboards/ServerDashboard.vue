@@ -173,6 +173,10 @@ const USERS_COLORS = {
 // Months with the gxrdb split show new and returning accounts; other months
 // keep the legacy engaged count as one unsplit bar.
 const hasEngagement = has('engaged_new');
+const hasDayPlus = has('engaged_day_plus');
+const hasAnything = computed(
+  () => hasUsers.value || hasEngagement.value || hasJobs.value || hasUsage.value || hasTools.value,
+);
 const engagedBars = computed(() => {
   if (!hasEngagement.value) {
     return [{ name: 'Engaged users', values: series(rows.value, 'engaged'), color: USERS_COLORS.returning, shape: 'diamond' as const }];
@@ -185,6 +189,12 @@ const engagedBars = computed(() => {
     { name: 'Engaged users (no split)', values: rows.value.map((r) => (split(r) ? null : (r.users?.engaged ?? null))), color: USERS_COLORS.unsplit, group: 'Engaged users', shape: 'diamond' as const },
   ].filter((bar) => bar.values.some((value) => value !== null));
 });
+
+const registrationBars = computed(() =>
+  hasUsers.value
+    ? [{ name: 'New registrations', values: series(rows.value, 'new_registrations'), color: USERS_COLORS.registrations, shape: 'square' as const }]
+    : [],
+);
 
 const USERS_SECTIONS = [
   { title: 'Registrations', series: ['New registrations', 'Registrations, 12-month trend'] },
@@ -279,24 +289,34 @@ const retentionCaption = computed(() => {
 });
 
 // The headline strip: the newest month in range for each figure, compared
-// with the same month a year earlier.
-const HEADLINES: { label: string; key: MetricKey; caption: (month: string) => string }[] = [
-  { label: 'Registered accounts', key: 'total_registered', caption: (m) => `total as of ${monthLabel(m)}` },
-  { label: 'Monthly engaged users', key: 'engaged', caption: (m) => `ran a job in ${monthLabel(m)}` },
-  { label: 'Monthly jobs', key: 'month_jobs', caption: (m) => `created in ${monthLabel(m)}` },
-  { label: 'Monthly core-hours', key: 'allocated_core_hours', caption: (m) => `allocated in ${monthLabel(m)}` },
+// with the same month a year earlier. The strip names that month once; a card
+// whose newest month lags behind it names its own.
+const HEADLINES: { label: string; key: MetricKey; caption: string; lagging: (month: string) => string }[] = [
+  { label: 'Registered accounts', key: 'total_registered', caption: 'in all', lagging: (m) => `in all as of ${monthLabel(m)}` },
+  { label: 'Monthly engaged users', key: 'engaged', caption: 'ran a job that month', lagging: (m) => `ran a job in ${monthLabel(m)}` },
+  { label: 'Monthly jobs', key: 'month_jobs', caption: 'created that month', lagging: (m) => `created in ${monthLabel(m)}` },
+  { label: 'Monthly core-hours', key: 'allocated_core_hours', caption: 'allocated that month', lagging: (m) => `allocated in ${monthLabel(m)}` },
 ];
+const headlineEntries = computed(() =>
+  HEADLINES.flatMap((headline) => {
+    const entry = newestWithYearChange(props.snapshot.months, rows.value, headline.key);
+    return entry ? [{ ...headline, entry }] : [];
+  }),
+);
+const headlineMonth = computed(() => headlineEntries.value.map(({ entry }) => entry.month).sort().at(-1) ?? null);
 const headlines = computed(() =>
-  HEADLINES.flatMap(({ label, key, caption }) => {
-    const entry = newestWithYearChange(props.snapshot.months, rows.value, key);
-    if (!entry) return [];
-    return [{
+  headlineEntries.value.map(({ key, label, caption, lagging, entry }) => {
+    const current = entry.month === headlineMonth.value;
+    return {
       key,
       label,
       value: compact(entry.value),
-      caption: caption(entry.month),
-      change: entry.change === null ? null : { percent: entry.change, label: `vs ${monthLabel(entry.priorMonth)}` },
-    }];
+      caption: current ? caption : lagging(entry.month),
+      change:
+        entry.change === null
+          ? null
+          : { percent: entry.change, label: current ? 'vs a year earlier' : `vs ${monthLabel(entry.priorMonth)}` },
+    };
   }),
 );
 // Same order as the network page: totals first, then the monthly figures.
@@ -357,12 +377,16 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
       </p>
     </div>
 
-    <p v-if="months.length === 0" class="card text-galaxy-muted">
+    <p v-if="!hasAnything" class="card text-galaxy-muted">
       No data for the selected range.
     </p>
 
     <!-- Headline figures -->
-    <section v-if="headlines.length" aria-label="Headline figures">
+    <section v-if="headlines.length" aria-labelledby="headline-month">
+      <p id="headline-month" class="mb-3 text-sm text-galaxy-muted">
+        <span class="font-bold text-galaxy-dark">{{ monthLabel(headlineMonth!) }}</span>
+        · the newest month in the selected range, compared with {{ monthLabel(shiftMonth(headlineMonth!, YEAR)) }}
+      </p>
       <div :class="['grid gap-6 sm:grid-cols-2 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2', headlineColumns]">
         <StatCard
           v-for="card in headlineCards"
@@ -377,7 +401,7 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
     </section>
 
     <!-- Users -->
-    <section v-if="hasUsers">
+    <section v-if="hasUsers || hasEngagement">
       <h2 class="section-heading">
         Users
         <span class="text-sm font-normal text-galaxy-muted">(engaged = ran a job)</span>
@@ -390,15 +414,7 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
         >
           <GroupedBarChart
             :months="months"
-            :bars="[
-              {
-                name: 'New registrations',
-                values: series(rows, 'new_registrations'),
-                color: USERS_COLORS.registrations,
-                shape: 'square',
-              },
-              ...engagedBars,
-            ]"
+            :bars="[...registrationBars, ...engagedBars]"
             :comparison="
               yearOverYear({
                 'New registrations': 'new_registrations',
@@ -428,6 +444,7 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
         <!-- The list card takes the remaining height, so both columns end together. -->
         <div class="flex flex-col gap-6">
           <InsetStatCard
+            v-if="hasDayPlus"
             label="Engaged >1 day"
             :insets="[
               { label: 'Of engaged users', value: percent(ratio(engagedDayPlusAverage, engagedAverage)) },

@@ -50,29 +50,40 @@ const months = computed(() =>
 
 // Each figure sums every server's newest month in range. Servers report on
 // their own schedules, so a mixed set of months is named rather than hidden.
-const HEADLINES: { key: MetricKey; label: string; caption: (month: string) => string }[] = [
-  { key: 'total_registered', label: 'Registered accounts', caption: (m) => `total as of ${monthLabel(m)}` },
-  { key: 'engaged', label: 'Monthly engaged users', caption: (m) => `ran a job in ${monthLabel(m)}` },
-  { key: 'month_jobs', label: 'Monthly jobs', caption: (m) => `created in ${monthLabel(m)}` },
-  { key: 'allocated_core_hours', label: 'Monthly core-hours', caption: (m) => `allocated in ${monthLabel(m)}` },
+// The strip names its month once; a figure from other months names its own.
+const HEADLINES: { key: MetricKey; label: string; caption: string; lagging: (month: string) => string }[] = [
+  { key: 'total_registered', label: 'Registered accounts', caption: 'in all', lagging: (m) => `in all as of ${monthLabel(m)}` },
+  { key: 'engaged', label: 'Monthly engaged users', caption: 'ran a job that month', lagging: (m) => `ran a job in ${monthLabel(m)}` },
+  { key: 'month_jobs', label: 'Monthly jobs', caption: 'created that month', lagging: (m) => `created in ${monthLabel(m)}` },
+  { key: 'allocated_core_hours', label: 'Monthly core-hours', caption: 'allocated that month', lagging: (m) => `allocated in ${monthLabel(m)}` },
 ];
 
+const headlineTotals = computed(() =>
+  HEADLINES.flatMap((headline) => {
+    const total = headlineTotal(props.inputs, range.value.from, range.value.to, headline.key);
+    return total.contributions.length ? [{ ...headline, total }] : [];
+  }),
+);
+const headlineMonth = computed(
+  () => headlineTotals.value.flatMap(({ total }) => total.contributions.map((c) => c.month)).sort().at(-1) ?? null,
+);
+const headlinesMixed = computed(() => headlineTotals.value.some(({ total }) => mixedMonths(total)));
+
 const headlines = computed(() =>
-  HEADLINES.flatMap(({ key, label, caption }) => {
-    const total = headlineTotal(props.inputs, range.value.from, range.value.to, key);
-    if (!total.contributions.length) return [];
+  headlineTotals.value.map(({ key, label, caption, lagging, total }) => {
     const change = percentChange(total.total, total.prior);
+    const month = total.contributions[0].month;
     const parts = [
-      mixedMonths(total) ? 'newest month per server; see Servers' : caption(total.contributions[0].month),
+      mixedMonths(total) ? 'months differ by server; see Servers' : month === headlineMonth.value ? caption : lagging(month),
       total.missing.length ? `no data: ${total.missing.join(', ')}` : '',
     ];
-    return [{
+    return {
       key,
       label,
       value: compact(total.total),
       caption: parts.filter(Boolean).join(' · '),
       change: change === null ? null : { percent: change, label: 'vs a year earlier' },
-    }];
+    };
   }),
 );
 
@@ -267,7 +278,18 @@ const contentTotals = computed(() =>
     </div>
 
     <!-- Headline figures -->
-    <section aria-label="Headline figures across all usegalaxy.* servers">
+    <section aria-labelledby="headline-month">
+      <p v-if="headlineMonth" id="headline-month" class="mb-3 text-sm text-galaxy-muted">
+        <template v-if="headlinesMixed">
+          <span class="font-bold text-galaxy-dark">Newest month per server</span>, up to
+          {{ monthLabel(headlineMonth) }} · across all usegalaxy.* servers, compared with a year earlier
+        </template>
+        <template v-else>
+          <span class="font-bold text-galaxy-dark">{{ monthLabel(headlineMonth) }}</span>
+          · the newest month in the selected range, across all usegalaxy.* servers, compared with
+          {{ monthLabel(shiftMonth(headlineMonth, YEAR)) }}
+        </template>
+      </p>
       <div :class="['grid gap-6 sm:grid-cols-2 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2', headlineColumns]">
         <StatCard
           v-for="card in headlineCards"
