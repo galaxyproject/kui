@@ -23,13 +23,10 @@ export interface UsageMetrics {
   tool_installs: number | null;
 }
 
-/** Allocated compute from gxrdb job facts, by UTC job-creation month: runtime
- *  times allocated cores of finished jobs that were neither copied nor imported
- *  and report both values. */
 /** Accounts that created a job in the month (imported jobs aside), split by
- *  whether the account registered that month. The trailing-window fields count
+ *  whether the account registered that month. The trailing fields count
  *  distinct accounts over the months ending with this one, and are null while
- *  the window reaches back before the server's collected activity. */
+ *  their period reaches back before the server's collected activity. */
 export interface EngagementMetrics {
   engaged_new: number | null;
   engaged_returning: number | null;
@@ -66,6 +63,9 @@ export interface OutcomeMetrics {
   new_user_failed_jobs: number | null;
 }
 
+/** Allocated compute from gxrdb job facts, by UTC job-creation month: runtime
+ *  times allocated cores of finished jobs that were neither copied nor imported
+ *  and report both values. */
 export interface ComputeMetrics {
   allocated_core_hours: number | null;
 }

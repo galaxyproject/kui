@@ -1,9 +1,10 @@
 # gxrdb development operations
 
-The private pipeline accepts coherent job/metric bundles, retains observations,
-and builds job facts and monthly allocated core-hours. Existing public KUI
-snapshots keep their legacy sources. See the [architecture](architecture.md)
-and [export contract](gxrdb-export-contract.md).
+The private pipeline accepts coherent bundles of job, account, activity and
+storage observations, retains them, and builds facts and monthly summaries:
+allocated core-hours, job outcomes, engaged accounts, tool rankings and storage
+levels. Existing public KUI snapshots keep their legacy sources. See the
+[architecture](architecture.md) and [export contract](gxrdb-export-contract.md).
 
 ## Monthly work
 
@@ -32,9 +33,9 @@ overrides the lookup for development tests, with the same fields gxadmin
 returns (`createdBefore`, `maxId`, and for initialization `floor`/`floorId`).
 Floor timestamps are compared by value, not as strings.
 
-The default creation floor is January 2026. Collection starts below the candidate
-ID by a configurable margin. The collector excludes pre-floor jobs and their
-metrics before packaging; the native source counts are checked before that
+The default creation floor is January 2026. Collection starts below the
+candidate ID by a configurable margin. The collector excludes pre-floor jobs and
+their metrics before packaging; the native source counts are checked before that
 filter. Source extraction stays in gxadmin.
 
 ## Configuration and runtime
@@ -43,19 +44,24 @@ filter. Source extraction stays in gxadmin.
 query-byte cap and central batch size. `GXRDB_CONFIG` selects another file.
 The pilot supports `usegalaxy-org`; other sites are not provisioned.
 
-The site needs gxadmin with the job-observation commands (upstream `main` from
-2026-11-23; no release includes them yet), psql, Python 3.11+, and gcloud/bq. Keep `collector/` and `schemas/gxrdb/export-v1.json` in their
+The site needs gxadmin with the job-observation commands, psql, Python 3.11+,
+and gcloud/bq. Upstream gxadmin `main` (from 2026-11-23) has the bounds lookup
+and the jobs/metrics export; the other components (users, activity, state
+history, failure evidence, dataset links and features, storage) are in
+gxadmin PR #198, which org runs as a pinned build. No gxadmin release includes
+them yet. Keep `collector/` and `schemas/gxrdb/export-v1.json` in their
 repository layout. Copy `collector/gxrdb.conf.sample.json` to a private config
 and set an absolute private state directory. No credentials belong in that file.
 The collector uses the normal authenticated `bq` CLI.
 
 `monthly` in the collector config sets the floor, ID margin, lag and separate
-bundle/runtime/query-byte budgets. Defaults reserve discovery 16 bundles and
-30 minutes, pending refresh four bundles and ten minutes, and backfill 32
-bundles and 50 minutes, all within the global one-hour run limit. The global one-hour runtime, 4 GiB query-byte cap,
-8 GiB spool, 256 MiB output ceiling, 32 pending bundles and 200,000 pending-job
-limit still apply. Source/lock timeouts remain finite, with one reader and a
-local exclusive lock. Empty ranges advance progress after acceptance.
+bundle/runtime/query-byte budgets. Defaults reserve discovery 16 bundles and 30
+minutes, pending refresh four bundles and ten minutes, and backfill 32 bundles
+and 50 minutes, all within the global one-hour run limit. The global one-hour
+runtime, 4 GiB query-byte cap, 8 GiB spool, 256 MiB output ceiling, 32 pending
+bundles and 200,000 pending-job limit still apply. Source/lock timeouts remain
+finite, with one reader and a local exclusive lock. Empty ranges advance
+progress after acceptance.
 
 Three further queues are off by default and enabled in `monthly.families`:
 
@@ -82,12 +88,13 @@ collected range again with the new set, once the backfill has finished. Its
 progress travels in the bundle lineage like the other queues. When it reaches
 the end, the new set is recorded as collected and the queue stops.
 
-With all seven job components, a 50,000-ID bundle on usegalaxy.org is about
-510 MB of uncompressed JSON Lines and its two dataset-feature statements take
-about 95 s on a warm cache. gxadmin's default statement timeout is two minutes;
-set `statementTimeoutMs` (for example 300000) in the collector configuration to
-give every export more, which also applies to requests already waiting. Use `maxRangeWidth` 25000 and `maxOutputBytes`
-536870912 (512 MiB) there; activity can use `activityRangeWidth` 1000000.
+With all seven job components, a 50,000-ID bundle on usegalaxy.org is about 510
+MB of uncompressed JSON Lines and its two dataset-feature statements take about
+95 s on a warm cache. gxadmin's default statement timeout is two minutes; set
+`statementTimeoutMs` (for example 300000) in the collector configuration to give
+every export more, which also applies to requests already waiting. Use
+`maxRangeWidth` 25000 and `maxOutputBytes` 536870912 (512 MiB) there; activity
+can use `activityRangeWidth` 1000000.
 
 `monthly.jobComponents` (default `jobs`, `numeric_metrics`) adds `job_states`,
 `failure_evidence`, `job_datasets`, `dataset_features` and
@@ -132,11 +139,10 @@ collection entry, for example:
 The daily run consumes the previous day's acceptance receipts and continues any
 budget-limited discovery, pending refresh or backfill; when nothing is left it
 exits after the bounds lookup. Central processing runs daily at 06:00 UTC, so
-bundles are accepted within a day. On org, the initial backfill of about 166
-bundles completes in roughly a week at 32 bundles per day, and steady-state
-monthly discovery (about 15 bundles) finishes on the 1st or 2nd. The public
-snapshot refresh remains at 06:00 UTC on the 3rd. Installing these schedules is
-part of the maintainer's operational rollout.
+bundles are accepted within a day. On org, where both schedules run, the
+initial backfill and re-export finished on 2026-12-12, and steady-state monthly
+discovery (about 15 bundles) finishes on the 1st or 2nd. The public snapshot
+refresh remains at 06:00 UTC on the 3rd.
 
 ## Progress, acceptance and recovery
 
@@ -163,10 +169,10 @@ list without giving the collector access to private central tables. Rejected
 receipts contain no recovery payload.
 
 A checkpoint updates discovery/backfill progress and pending-job changes in one
-atomic local write, after acceptance. Issued but unaccepted ranges do not advance
-watermarks. Accepted gaps remain explicit; state recovery never jumps over a
-missing range. Pending refresh remembers its cursor across retries. All source
-IDs and generations remain exact decimal strings.
+atomic local write, after acceptance. Issued but unaccepted ranges do not
+advance watermarks. Accepted gaps remain explicit; state recovery never jumps
+over a missing range. Pending refresh remembers its cursor across retries. All
+source IDs and generations remain exact decimal strings.
 
 A new bundle's generation is above every generation in the site's receipts and
 in the intake manifests, so a collector whose local state was lost never
@@ -174,13 +180,15 @@ reuses one that a submitted bundle could still be accepted with. Component
 rows without a manifest can never be accepted and are not consulted.
 
 Monthly mode reconstructs missing local state from accepted receipts in
-generation order. Unaccepted ranges can be safely replayed with fresh generations;
-latest facts prevent double counting. Preserve unacknowledged spool files. A
-source-epoch change is an explicit source-identity decision, not a recovery trick.
+generation order. Unaccepted ranges can be safely replayed with fresh
+generations; latest facts prevent double counting. Preserve unacknowledged spool
+files. A source-epoch change is an explicit source-identity decision, not a
+recovery trick.
 
 Budget/failure stops leave requests and files available for the next invocation.
-Site JSON output reports each queue's submitted count/status, accepted watermarks,
-backfill target, pending counts by creation month and unaccepted bundle count.
+Site JSON output reports each queue's submitted count/status, accepted
+watermarks, backfill target, pending counts by creation month and unaccepted
+bundle count.
 
 A rejected bundle requires diagnosis followed by explicit fresh extraction:
 
@@ -189,9 +197,10 @@ python3 collector/gxrdb.py /private/path/gxrdb.json --retry-rejected BUNDLE_UUID
 ```
 
 A `--selection` correction uses the configured components and limits for its
-selection (`monthly.jobComponents` for jobs). The retry keeps the original components, limits and queue, with a new bundle
-ID and generation and the current cycle's collection lineage. The rejected
-files remain archived locally. Do not edit completed bundles.
+selection (`monthly.jobComponents` for jobs). The retry keeps the original
+components, limits and queue, with a new bundle ID and generation and the
+current cycle's collection lineage. The rejected files remain archived locally.
+Do not edit completed bundles.
 
 ## Facts and monthly counts
 
@@ -265,29 +274,31 @@ store while still unpurged make it differ from disk monitoring.
 
 Dataset links replace a job's links like state history. `fact_dataset_features`
 and `fact_dataset_numeric_features` keep the newest observation per dataset
-instance and requested version; numeric counts are replaced only by bundles
-that requested them. Sizes in `fact_job_io` come from the same bundle as the
-job's links, so replaying bundles in any grouping gives the same totals. `fact_job_io` has one row per job and direction
-for jobs with dataset links: links, missing references, distinct datasets and
-their total, known and maximum logical size (`dataset.total_size`). The count
-and totals are null when a reference is missing or a size is unknown; a job
-with no links has zero.
+instance and requested version; numeric counts are replaced only by bundles that
+requested them. Sizes in `fact_job_io` come from the same bundle as the job's
+links, so replaying bundles in any grouping gives the same totals. `fact_job_io`
+has one row per job and direction for jobs with dataset links: links, missing
+references, distinct datasets and their total, known and maximum logical size
+(`dataset.total_size`). The count and totals are null when a reference is
+missing or a size is unknown; a job with no links has zero.
 
 ## Local dashboard preview
 
-`node scripts/fetch-data.mjs --gxrdb gxrdb/dev.json` adds each month's
-allocated core-hours from `monthly_compute` to the configured server's
-snapshot, and monthly jobs and core-hours for every tool that reaches any
-month's top 200 by either (versions combined; Galaxy's `__*`, `CONVERTER_*`
-and `upload1` tools excluded), so the dashboard can rank any selected range. It reads only months whose collection is captured and that end before
-the recorded cutoff, and writes to `data/snapshots-local/`. That directory is not committed; local builds
-prefer it over `data/snapshots/`, so deployed builds never include development
-data.
+`node scripts/fetch-data.mjs --server usegalaxy-org --gxrdb gxrdb/dev.json` adds
+each month's allocated core-hours from `monthly_compute` to the configured
+server's snapshot, and monthly jobs and core-hours for every tool that reaches
+any month's top 200 by either (versions combined; Galaxy's `__*`, `CONVERTER_*`
+and `upload1` tools excluded), so the dashboard can rank any selected range. It
+reads only months whose collection is captured and that end before the recorded
+cutoff, and writes to `data/snapshots-local/`. That directory is not committed;
+local builds prefer it over `data/snapshots/`, so deployed builds never include
+development data.
 
 It adds complete `monthly_engagement` months as new and returning engaged
 accounts, shown as a share chart and an average beside the engaged users, and
-the trailing-window counts, shown as headline figures, a line chart, months
-active and 12-month retention.
+the long-standing users block: active accounts by account age, 12-month
+retention and the trailing year's accounts by months active. It adds complete
+`monthly_outcomes` months, shown as failed jobs by how they failed.
 It also adds every `monthly_storage` observation. Each stands for the month
 before the one it was taken in, because the monthly collection that takes it
 completes that month. The server page shows the newest level standing for a

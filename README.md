@@ -4,12 +4,16 @@ The Key Usage Indicators dashboard summarizes monthly usage of usegalaxy.*
 Galaxy servers: user registrations, engagement, service usage, and jobs. It is
 published as a static site at [gxy.io/kui](https://gxy.io/kui).
 
-Two halves live in this repository:
+Three parts live in this repository:
 
 - **`collector/`** — `kui.sh`, run monthly by each server's admin, writes one
   row per month into that server's BigQuery tables.
 - **the site** — an Astro + Vue app that renders committed JSON snapshots of
   those tables. No database access is needed to build or contribute to it.
+- **gxrdb** — a private data store of detailed job, account and storage
+  observations (`collector/gxrdb.py`, `scripts/gxrdb/`). It runs as a pilot for
+  usegalaxy.org; its summaries are not yet in the public snapshots. See
+  [gxrdb development operations](docs/gxrdb-operations.md).
 
 ```
 Galaxy servers ──kui.sh (cron, 1st)──▶ BigQuery per-server tables
@@ -27,7 +31,8 @@ supported version listed in `package.json`.
 npm ci
 npm run dev        # http://localhost:4321/
 npm run build      # static output in dist/
-npm test           # metrics + aggregate unit tests
+npm test           # site unit and DOM tests
+npm run test:gxrdb # gxrdb processing and collector tests
 npm run check      # astro/TypeScript diagnostics
 ```
 
@@ -43,7 +48,9 @@ any Google Cloud credentials.
 | `src/lib/metrics.ts` | Derived metrics (averages, percentages, job-share split). Pure and unit-tested. |
 | `src/lib/aggregate.ts` | Cross-server month axis, per-server series, headline totals. |
 | `src/components/` | Astro shell, Vue dashboards, cards, ECharts wrappers. |
-| `scripts/fetch-data.mjs` | Reads BigQuery and rewrites the snapshots. |
+| `scripts/fetch-data.mjs` | Reads BigQuery and rewrites the snapshots; `--gxrdb` writes local previews to the ignored `data/snapshots-local/`. |
+| `collector/gxrdb.py`, `scripts/gxrdb/` | gxrdb site collector and central processing. |
+| `schemas/gxrdb/` | gxrdb export contract and manifest schema. |
 
 Derived metrics are computed in the browser rather than baked into the
 snapshots, because they depend on the date range the visitor selects.
@@ -51,10 +58,12 @@ snapshots, because they depend on the date range the visitor selects.
 Detailed documentation:
 
 - [Architecture and data flow](docs/architecture.md) — manager-level overview
-- [Implementation reference](docs/implementation.md) — developer and agent details
+- [Implementation reference](docs/implementation.md) — developer and agent
+  details
 - [Collection, refresh, and deployment](docs/operations.md)
 - [gxrdb development operations](docs/gxrdb-operations.md) — org-only pilot
-- [Metric definitions and planned collection contracts](docs/metrics.md)
+- [gxrdb export contract](docs/gxrdb-export-contract.md)
+- [Metric definitions](docs/metrics.md)
 
 ### Refreshing the data
 
@@ -150,5 +159,6 @@ Backfill by looping over months, then add a cron entry:
 ## Deployment
 
 GitHub Pages, built by `.github/workflows/deploy.yml` on every push to `main`
-that touches the site or its data. The site is served under `/kui`, so all
-internal links go through `withBase()` in `src/lib/paths.ts`.
+that touches the site or its data. The site is served at
+`https://kui.galaxyproject.org/` with base `/`; internal links still go through
+`withBase()` in `src/lib/paths.ts` so they follow the configured base.

@@ -19,8 +19,9 @@ Verify `/` and a per-server path such as `/usegalaxy-org/`. Check charts,
 date controls, responsive layout, and missing-data states in a browser. Builds
 use committed snapshots and do not require GCP credentials.
 
-The CI workflow runs snapshot validation, tests, Astro checks, and the build
-on pull requests or manual dispatch. There is no requirement to contact a live
+The CI workflow runs snapshot validation, the site tests, the gxrdb and
+collector tests (`npm run test:gxrdb`), Astro checks, and the build on pull
+requests or manual dispatch. There is no requirement to contact a live
 Galaxy database for frontend checks.
 
 All workflows select the organization's `gcp-runner` label, matching
@@ -31,9 +32,10 @@ runner.
 
 ## Site collector
 
-Installation and per-site onboarding are described in the [README](../README.md).
-The collector requires gxadmin, jq, and the Google Cloud CLI. It uses GNU
-`date -d`; run it on the Linux collection host or provide the GNU utility.
+Installation and per-site onboarding are described in the
+[README](../README.md). The collector requires gxadmin, jq, and the Google Cloud
+CLI. It uses GNU `date -d`; run it on the Linux collection host or provide the
+GNU utility.
 
 Settings come from `KUI_CONFIG` or `collector/kui.conf`. The script refuses to
 run without configuration and checks required destination fields. When
@@ -112,14 +114,16 @@ Before a release or public cutover, verify:
    have separate triggers; validate the complete chain, including automation
    token behavior, rather than assuming a bot commit launches another workflow.
 4. The deployed aggregate and per-server pages show the expected data and dates.
-5. The `gxy.io/kui` redirect points to the intended public dashboard when cutover
-   is authorized. Suitable metric parity and an operational cutover are separate.
+5. The `gxy.io/kui` redirect points to the intended public dashboard when
+   cutover is authorized. Suitable metric parity and an operational cutover are
+   separate.
 
 Do not infer production activation from a successful local build.
 
 ## gxrdb development pilot
 
-The org-only development setup and manual central workflow are described in
+The org-only private collection and the daily central processing workflow
+(`gxrdb-process.yml`, 06:00 UTC) are described in
 [gxrdb development operations](gxrdb-operations.md). They use separate datasets
-and identities; the current monthly collection and snapshot refresh continue
+and identities; the monthly collection and public snapshot refresh continue
 using their existing tables.

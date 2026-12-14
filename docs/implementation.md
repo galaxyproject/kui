@@ -8,9 +8,6 @@ This reference is for developers and agents. Start with the
 KUI uses Astro, Vue, Tailwind CSS, and ECharts. The repository's `package.json`,
 lockfile, and `.nvmrc` define the toolchain.
 
-`servers.yml`.
-The repository's `package.json`, lockfile, and `.nvmrc` define the toolchain.
-
 ```text
 Galaxy → gxadmin → collector/kui.sh → per-site BigQuery aggregate tables
   → scripts/fetch-data.mjs → committed JSON → Astro build → GitHub Pages
@@ -27,7 +24,11 @@ months and row counts. Builds and frontend contributions need no GCP access.
 
 Snapshots currently use schema version 1 and contain `server`, `generatedAt`,
 and `months`. Each month contains nullable `users`, `jobs`, and `usage` groups.
-See `src/lib/types.ts` and `src/lib/schema.ts` for the authoritative fields.
+Snapshots built with `--gxrdb` add optional month groups (`compute`,
+`engagement`, `outcomes`) and top-level `tools` and `storage`; they are written
+to `data/snapshots-local/`, which is not committed and which local builds
+prefer over `data/snapshots/`. See `src/lib/types.ts` and `src/lib/schema.ts`
+for the authoritative fields.
 Changing the collection schema requires coordinated changes to collector table
 schemas, fetch columns, validation, types, consumers, and fixtures.
 
@@ -36,7 +37,8 @@ schemas, fetch columns, validation, types, consumers, and fixtures.
 - `src/pages/index.astro` loads the network inputs.
 - `src/pages/[server]/index.astro` generates a page for each registered server.
 - Each page has one Vue dashboard island using `client:load`; its date range
-  drives all cards and charts. `useMonthRange.ts` reads and updates URL parameters.
+  drives all cards and charts. `useMonthRange.ts` reads and updates URL
+  parameters.
 - `metrics.ts` holds pure metric calculations. `aggregate.ts` aligns server
   series and calculates cross-server figures. These calculations depend on the
   selected range and run in the dashboard.
@@ -58,9 +60,12 @@ visible, and negative counter changes must not be clamped away.
 
 The one- and two-year presets select inclusive spans of 13 and 25 months.
 Year-over-year comparisons therefore include matching calendar endpoints.
-The current per-server dashboard combines registrations, engagement, service
-usage, and jobs. Service usage leads with counter changes; tool installs remain
-an absolute observation-time count.
+The per-server dashboard has Users (including long-standing users), Jobs and
+compute, Job outcomes, Content, and Tools sections; the network page adds a
+servers table. Each gxrdb-backed card or chart appears only when its data is
+present, so a page built from legacy snapshots shows the legacy figures alone.
+Content shows counter changes per month; tool installs remain an absolute
+observation-time count.
 
 Current aggregate headlines sum each server's latest available value inside
 the selected range. They disclose missing servers and differing contribution
@@ -69,26 +74,29 @@ remain explicit when changing this behavior.
 
 ## gxrdb integration
 
-gxadmin remains mandatory for database extraction. Extend its queries and
-versioned exports, then extend `collector/kui.sh` to upload observations into
-per-site BigQuery intake. gxrdb will retain raw source observations, produce
-validated facts and monthly summaries, and expose reviewed public aggregates.
-KUI will continue to build from committed JSON snapshots of those aggregates.
+gxadmin remains mandatory for database extraction: its `galaxy
+job-observation-bounds` and `galaxy export-job-observations` commands write
+source CSVs from one read-only snapshot. `collector/gxrdb.py`, run through
+`collector/kui.sh --gxrdb-monthly`, plans the work, attaches identities,
+packages bundles and uploads them to the private BigQuery intake tables. The
+central code in `scripts/gxrdb/`, run daily by
+`.github/workflows/gxrdb-process.yml`, accepts complete bundles, retains
+observations and rebuilds facts and monthly summaries.
+`scripts/gxrdb/schema.mjs` generates every table schema from
+`schemas/gxrdb/export-v1.json`; `gxrdb/dev.json` configures the development
+datasets.
 
-Raw job/metric tables are private. Public snapshots contain dashboard summaries,
-not job or account records. Normalization runs centrally and can be replayed
-without source extraction. Collection begins before consumed-CPU normalization
-is solved; allocated core-hours does not depend on that work.
+Raw job, metric and account tables are private. Public snapshots contain
+dashboard summaries, not job or account records. Normalization runs centrally
+and can be replayed without source extraction. Consumed-CPU normalization is
+not implemented; allocated core-hours does not depend on it.
 
-The first job/metric slice has a gxadmin exporter, an opt-in durable collector,
-central acceptance and private allocated-core-hour facts. The org-only development
-environment and manual processing workflow are described in
-[gxrdb development operations](gxrdb-operations.md). Normal monthly collection and
-the public fetch script still use legacy monthly aggregate tables. Migrate indicators individually,
-retaining existing sources until replacement definitions, coverage, and counts
-are validated.
-The planned metric contracts are described in [metrics.md](metrics.md).
-The source bundle contract for initial implementation is specified in
-[gxrdb-export-contract.md](gxrdb-export-contract.md).
+Only usegalaxy.org runs the pilot. Public snapshots still use the legacy
+monthly tables. Migrate indicators individually, retaining existing sources
+until replacement definitions, coverage, and counts are validated.
 
-Operational setup and release checks are in [operations.md](operations.md).
+- [gxrdb development operations](gxrdb-operations.md): collection, processing,
+  recovery and local previews.
+- [Metric definitions](metrics.md): legacy and gxrdb metrics.
+- [Export contract](gxrdb-export-contract.md): the source bundle contract.
+- [Operations](operations.md): setup, refresh, deployment and release checks.

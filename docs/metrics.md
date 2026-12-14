@@ -1,55 +1,99 @@
-# Metric definitions and collection contracts
+# Metric definitions
 
-The existing snapshot schema is defined in `src/lib/schema.ts` and
-`src/lib/types.ts`. The additions below are planned contracts; their queries,
-tables, and dashboard fields are not yet implemented.
+The snapshot fields are defined in `src/lib/schema.ts` and `src/lib/types.ts`.
+Two sources feed them:
+
+- **Legacy monthly figures** (`users`, `jobs`, `usage`): computed at each site
+  by `collector/kui.sh` from gxadmin queries and published in every public
+  snapshot.
+- **gxrdb figures** (`compute`, `engagement`, `outcomes`, `tools`, `storage`):
+  computed centrally from retained job, account and storage observations. They
+  exist for usegalaxy.org only and appear in local previews
+  (`fetch-data.mjs --gxrdb`) until each indicator is validated and approved for
+  public snapshots.
+
+Unless stated otherwise, months are UTC calendar months.
+
+## Legacy monthly figures
+
+`kui.sh` runs these gxadmin queries for the previous month:
+
+| Field | gxadmin source |
+| --- | --- |
+| `total_registered` | `query users-total` at the month's end |
+| `new_registrations` | `query monthly-users-registered` |
+| `engaged` | `query monthly-users-active` |
+| `engaged_day_plus`, `new_engaged_day_plus` | `query users-engaged-multiday` |
+| `total_jobs`, `month_jobs` | `query total-jobs`, `query monthly-jobs` |
+| `by_new_users`, `by_new_users_engaged_day_plus` | `query monthly-jobs-by-new-users`, `query monthly-jobs-by-new-multiday-users` |
+| `errored`, `errored_by_new_users` | the same job queries with `--state=error` |
+| `total_histories`, `total_datasets`, `total_workflows`, `total_workflow_invocations` | `query history-count` and similar, at the month's end |
+| `tool_installs` | Galaxy's tools API, visible tools, when the collector runs |
+
+Totals are counters at the month's end; the dashboard shows their monthly
+changes. The tools count is an observation at collection time and cannot be
+reconstructed for earlier months.
 
 ## Allocated core-hours
 
-For eligible jobs created in a UTC month, sum core runtime in seconds multiplied
-by declared Galaxy slots, then divide by 3600. Select metrics by plugin and name.
-Collapse identical duplicates with provenance; conflicting observations require
-an explicit resolution rule or an unavailable canonical value. Do not double
-count copied/imported metrics as fresh compute.
-
-The existing gxadmin `monthly-cpu-stats` query provides the starting allocation
-calculation. Its current join selects metric names without qualifying plugins or
-resolving duplicates. Extend it or the gxadmin export contract before relying on
-it for the new metric. Verify machine-readable field order, nulls, numeric
-precision, and failure behavior rather than parsing an assumed human table.
+`compute.allocated_core_hours` sums, per job-creation month, runtime seconds
+times declared Galaxy slots divided by 3,600. A job contributes when it is
+settled, neither copied nor imported, and reports both values. Each job's
+canonical metric is the one with the highest source metric ID among rows with
+the same plugin and name. `monthly_compute` also records the eligible settled
+jobs, those with both values, and jobs still pending, so coverage can be
+reported.
 
 Allocated core-hours describes allocation over elapsed runtime, including idle
-time. It does not establish consumed CPU or billing. Report usable-metric coverage
-and distinguish jobs that never ran from executed jobs lacking observations.
+time. It does not establish consumed CPU or billing; declared slots are not an
+enforced CPU limit.
 
 ## Raw job metrics and future normalization
 
-gxadmin exports approved job fields and raw numeric metric observations;
-`kui.sh` uploads them to BigQuery/gxrdb. Retain metric source row IDs, exact raw
+gxadmin exports approved job fields and raw numeric metric observations, and
+`collector/gxrdb.py` uploads them to gxrdb. Metric source row IDs, exact raw
 values, plugin/name, job/source identity, placement, execution timestamps when
-available, and collection/schema provenance. Preserve source observations when
-canonical interpretations or units change. Do not convert source INT64 IDs
-through JavaScript floating-point numbers.
+available, and collection/schema provenance are retained. Source observations
+survive changes in canonical interpretations or units. Source INT64 IDs never
+pass through JavaScript floating-point numbers.
 
 Collection includes core allocation/runtime, cgroup CPU and memory counters,
-and the node diagnostics required to evaluate those measurements. Export only
-approved plugin/metric pairs. Keep job-level records private and exclude
-identifying/free-text payloads.
+and the node diagnostics required to evaluate those measurements. Only approved
+plugin/metric pairs are exported. Job-level records stay private and exclude
+identifying or free-text payloads.
 
 Metric names provide candidate unit conventions, not evidence that every
-destination and period follows them. Normalization must account for resource
-replacement/reconfiguration, mixed populations, and counters that measure a
-launcher or shared processes. Keep raw values, candidate factors, interpretation
-rules, confidence, and validity periods separately. Ambiguous measurements remain
-unavailable in trusted consumed-CPU totals. A utilization ratio uses matched jobs
-for its consumed and allocated populations.
+destination and period follows them. Normalization, not yet implemented, must
+account for resource replacement/reconfiguration, mixed populations, and
+counters that measure a launcher or shared processes. Keep raw values,
+candidate factors, interpretation rules, confidence, and validity periods
+separately. Ambiguous measurements remain unavailable in trusted consumed-CPU
+totals. A utilization ratio uses matched jobs for its consumed and allocated
+populations.
+
+## Job outcomes
+
+`outcomes` counts, per job-creation month, finished jobs: settled, neither
+copied nor imported, and not deleted by the user. Failed jobs (state `error`)
+among them are split three ways:
+
+- **Tool reported an error** (`tool_error_jobs`): the job has structured
+  failure evidence, such as a tool error message or exit code.
+- **Failed during the run** (`run_failed_jobs`): it reached `running` but left
+  no tool error.
+- **Failed before running** (`never_ran_jobs`).
+
+Failure shares divide by finished jobs. `new_user_finished_jobs` and
+`new_user_failed_jobs` cover accounts registered in the job's month and stay
+null until every account is collected. Months without a breakdown fall back to
+the legacy errored share (`errored / month_jobs`), which counts over all jobs.
 
 ## Dataset storage
 
-The first dashboard quantity is **dataset storage**, a logical byte total at an
-observation time. Store bytes without conversion and display decimal GB
-(`bytes / 10^9`) or TB (`bytes / 10^12`). It is a storage level, not a cumulative
-creation counter. Reclamation can reduce it.
+**Dataset storage** is a logical byte total at an observation time, a storage
+level rather than a cumulative creation counter; reclamation can reduce it.
+Bytes are stored without conversion. The dashboard shows binary units (for
+example PiB), as operations dashboards report disk.
 
 ### Source and scope
 
@@ -59,13 +103,15 @@ primary file and extra dataset files. Dataset associations in histories and
 libraries can refer to the same dataset; sum each dataset row once rather than
 joining associations and multiplying its size.
 
-Use this initial contract:
+gxadmin's `dataset-storage-v1` definition (gxadmin PR #198) implements this
+contract:
 
 - Include non-purged stored datasets in configured and user-owned object stores,
   including library datasets and deleted datasets awaiting purge.
-- Exclude externally linked files (`external_filename` is nonempty) and deferred
-  remote datasets not materialized into an object store. Unknown storage states
-  remain visible as coverage exceptions.
+- Exclude externally linked files (`external_filename` is nonempty) and
+  deferred or discarded datasets not materialized into an object store.
+  Datasets in other unexpected states are counted and reported as scope
+  exceptions.
 - Prefer `total_size`; fall back to `file_size` only with a recorded fallback
   count. That fallback can omit extra files and makes the figure an estimate.
 - If both sizes are absent, count the missing observation rather than assigning
@@ -73,20 +119,19 @@ Use this initial contract:
   explicitly, and use null when no usable measurements exist. A verified empty
   population has a zero total.
 - Record observation time, definition version, included dataset count,
-  unknown-size count, and fallback count with the byte total. Keep backend
-  grouping available internally where supported; initially show one server total.
+  unknown-size count, fallback count and scope-exception count with the byte
+  total. The observation is one server total, without a backend breakdown.
 
 This includes storage managed through Galaxy even when the user supplies the
 object store. It does not claim that the server operator owns that capacity.
-Physical filesystem occupancy can additionally include caches, replicas, backups,
-job working directories, temporary files, metadata, and orphaned files. Database
-dataset sizes cannot establish that physical total or backend free capacity.
+Physical filesystem occupancy can additionally include caches, replicas,
+backups, job working directories, temporary files, metadata, and orphaned files.
+Database dataset sizes cannot establish that physical total or backend free
+capacity.
 
-Current gxadmin `query disk-usage` sums
-`COALESCE(total_size, file_size, 0)` for non-purged datasets, grouped by
-`object_store_id`. It is the starting point, but needs the scope and coverage
-behavior above: it currently includes linked/deferred records and treats absent
-sizes as zero. Keep the SQL and compatibility handling in gxadmin.
+The older gxadmin `query disk-usage` differs: it sums
+`COALESCE(total_size, file_size, 0)` per `object_store_id`, includes linked and
+deferred records, and treats absent sizes as zero.
 
 ### Quotas and storage options
 
@@ -107,9 +152,12 @@ free to users; quotas limit resources and are not user charges.
 
 ### Time and backfill
 
-Capture the current storage level when collection runs. Preserve that actual
-timestamp alongside the reporting month; do not relabel a delayed reading as a
-measurement made at month end. Summing datasets created before a historical
+The collector captures the current level once per monthly cycle and keeps
+the actual timestamp. `monthly_storage` keeps the newest observation of each
+calendar month. Because the monthly collection that takes it completes the
+previous month, the dashboard shows each observation for the month before the
+one it was taken in, with its observation date; it is not relabelled as a
+month-end measurement. Summing datasets created before a historical
 date cannot reconstruct storage at that date after purges and size changes.
 Earlier periods remain unavailable unless genuine historical observations exist.
 Fleet figures disclose contributing sites, coverage, and observation dates.
@@ -125,15 +173,20 @@ and gxadmin's query implementation:
 - [User-owned S3 storage template](https://github.com/galaxyproject/galaxy/blob/a8304c80dc86127e72d79346217e1803a05af41f/lib/galaxy/objectstore/templates/examples/production_aws_s3.yml)
 - [gxadmin disk-usage query](https://github.com/galaxyproject/gxadmin/blob/f79d41b7bb4d22b392a3774d43407e346d57ca33/parts/22-query.sh#L1352)
 
-## New engaged accounts
+## New and returning engaged accounts
 
-`engaged_new` counts distinct non-null site user IDs that registered and created
-at least one job within the same UTC month. Its activity definition must match
-the overall engaged count. Subtract it from that count to obtain returning
-engaged accounts over matched coverage. Missing registration coverage makes the
-split incomplete. Fleet sums count site accounts, not unique people.
+gxrdb counts an account as engaged in a month when it created at least one job
+then, in any state. Imported jobs are left out: they keep the original
+server's creation time, so an import would count as activity months earlier.
+Per-user daily activity from 2016 (`user_activity`) supplies the history before
+the job collection floor. On usegalaxy.org this matches legacy `engaged`
+exactly in most months and within 0.1% otherwise.
 
-## Long-standing and returning accounts
+`engaged_new` counts the engaged accounts registered in the same month; the
+rest are returning (`engaged_returning`). Fleet sums count site accounts, not
+unique people.
+
+## Trailing-year and long-standing accounts
 
 `engaged_12m` counts distinct site accounts that created at least one job, by
 the same activity definition, in the trailing 12 UTC months ending with the
@@ -156,9 +209,10 @@ account: a two-year-old site has no 3-, 5- or 10-year figures.
 
 ## Tool rankings
 
-Retain monthly job counts and allocated core-hours for all tools centrally;
-publish approximately the top 100 ranked by either metric for the requested
-population. Preserve full raw IDs and versions. Tool families retain toolshed
-host, owner, repository, and tool identity; local tools remain site-scoped.
-Keep job-count definitions and compute eligibility explicit, and report
-allocation coverage. Network rankings must be calculated before truncation.
+`monthly_tools` keeps, per month and recorded tool ID (version included), the
+jobs that were neither copied nor imported, how many reported runtime and
+slots, and their allocated core-hours. The snapshot combines versions of one
+Toolshed tool, leaves out Galaxy's internal tools (`__*`, `CONVERTER_*`,
+`upload1`), and keeps every tool that reaches any month's top 200 by jobs or by
+core-hours. The dashboard ranks the top 100 over the selected range by either
+measure; network rankings combine servers before truncating.
