@@ -1,3 +1,4 @@
+import { shiftMonth } from './format';
 import type { ToolCounts } from './types';
 
 export type ToolOrder = 'jobs' | 'coreHours';
@@ -65,4 +66,52 @@ export function searchListed(ranked: RankedTool[], query: string): { tool: Ranke
       const text = `${tool.name} ${tool.repository ?? ''} ${tool.id}`.toLowerCase();
       return words.every((word) => text.includes(word));
     });
+}
+
+/** The equally long months just before `from`–`to`, when every one of them
+ *  has tool data in some source; null otherwise, since a part-covered period
+ *  would make tools look new or fallen. */
+export function previousToolPeriod(sources: ToolCounts[], from: string, to: string): { from: string; to: string } | null {
+  const covered = new Set(sources.flatMap((source) => source.months));
+  const months: string[] = [];
+  for (let month = from; month <= to; month = shiftMonth(month, 1)) months.push(month);
+  const prior = months.map((month) => shiftMonth(month, -months.length));
+  return prior.every((month) => covered.has(month)) ? { from: prior[0], to: prior[prior.length - 1] } : null;
+}
+
+export type Movement = { kind: 'up' | 'down' | 'same'; places: number; was: number } | { kind: 'new' };
+
+/** Each listed tool's move against its rank over the previous period, where
+ *  'new' means it ran no jobs then. */
+export function rankMovement(listed: RankedTool[], previous: RankedTool[]): Map<string, Movement> {
+  const was = new Map(previous.map((tool, index) => [tool.id, index + 1]));
+  return new Map(
+    listed.map((tool, index): [string, Movement] => {
+      const before = was.get(tool.id);
+      if (before === undefined) return [tool.id, { kind: 'new' }];
+      const places = before - (index + 1);
+      return [tool.id, { kind: places > 0 ? 'up' : places < 0 ? 'down' : 'same', places: Math.abs(places), was: before }];
+    }),
+  );
+}
+
+/** The listed tools that gained the most places, ties by the higher rank.
+ *  Only tools already in the previous top `within` count, so a one-off surge
+ *  from the long tail does not crowd out movement within the list. */
+export function climbers(listed: RankedTool[], movement: Map<string, Movement>, count = 5, within = 100) {
+  return listed
+    .map((tool, index) => ({ tool, rank: index + 1, movement: movement.get(tool.id) }))
+    .flatMap(({ tool, rank, movement }) =>
+      movement?.kind === 'up' && movement.was <= within ? [{ tool, rank, places: movement.places, was: movement.was }] : [],
+    )
+    .sort((a, b) => b.places - a.places || a.rank - b.rank)
+    .slice(0, count);
+}
+
+/** The listed tools with the most allocated core-hours per job. */
+export function computeHeavy(listed: RankedTool[], count = 5) {
+  return listed
+    .flatMap((tool) => (tool.coreHours !== null && tool.jobs > 0 ? [{ tool, perJob: tool.coreHours / tool.jobs }] : []))
+    .sort((a, b) => b.perJob - a.perJob)
+    .slice(0, count);
 }

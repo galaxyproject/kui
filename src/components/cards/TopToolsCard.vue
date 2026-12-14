@@ -1,8 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Search, X } from '@lucide/vue';
-import { compact, integer } from '../../lib/format';
-import { rankTools, searchListed, type ToolOrder } from '../../lib/tools';
+import BarListCard from './BarListCard.vue';
+import { compact, integer, monthLabel } from '../../lib/format';
+import {
+  climbers,
+  computeHeavy,
+  previousToolPeriod,
+  rankMovement,
+  rankTools,
+  searchListed,
+  type Movement,
+  type ToolOrder,
+} from '../../lib/tools';
 import type { ToolCounts } from '../../lib/types';
 
 const props = defineProps<{ sources: ToolCounts[]; from: string; to: string }>();
@@ -12,6 +22,55 @@ const ranked = computed(() => rankTools(props.sources, props.from, props.to, ord
 // Searches only the tools listed, keeping each one's rank in the list.
 const query = ref('');
 const shown = computed(() => searchListed(ranked.value, query.value));
+// Rank movement compares with the equally long period before the range, and
+// only when tool data covers all of it.
+const previous = computed(() => previousToolPeriod(props.sources, props.from, props.to));
+const span = (period: { from: string; to: string }) =>
+  period.from === period.to ? monthLabel(period.to) : `${monthLabel(period.from)}–${monthLabel(period.to)}`;
+const movement = computed(() =>
+  previous.value
+    ? rankMovement(ranked.value, rankTools(props.sources, previous.value.from, previous.value.to, order.value, Infinity))
+    : null,
+);
+function moved(id: string): { text: string; title: string } | null {
+  const move: Movement | undefined = movement.value?.get(id);
+  if (!move || !previous.value) return null;
+  const when = span(previous.value);
+  if (move.kind === 'new') return { text: 'new', title: `No jobs in ${when}` };
+  if (move.kind === 'same') return { text: '=', title: `Also #${move.was} in ${when}` };
+  return { text: `${move.kind === 'up' ? '▲' : '▼'}${move.places}`, title: `#${move.was} in ${when}` };
+}
+
+const firstToolMonth = computed(() => props.sources.flatMap((source) => source.months).sort()[0] ?? null);
+const climberRows = computed(() =>
+  movement.value
+    ? climbers(ranked.value, movement.value).map(({ tool, rank, places }) => ({
+        label: tool.name,
+        note: `#${rank}`,
+        value: places,
+        display: `▲${places}`,
+      }))
+    : [],
+);
+const climbersCaption = computed(() => {
+  if (!previous.value) {
+    const start = firstToolMonth.value ? `; tool data starts in ${monthLabel(firstToolMonth.value)}` : '';
+    return `Needs tool data for the same length of time before ${monthLabel(props.from)}${start}. Try a shorter range.`;
+  }
+  return climberRows.value.length
+    ? `places gained since ${span(previous.value)}, among tools in its top 100 then`
+    : `No tool from the top 100 of ${span(previous.value)} moved up.`;
+});
+const perJob = (hours: number) => (hours < 10 ? hours.toFixed(1) : compact(hours));
+const heavyRows = computed(() =>
+  computeHeavy(ranked.value).map(({ tool, perJob: hours }) => ({
+    label: tool.name,
+    note: `${compact(tool.jobs)} jobs`,
+    value: hours,
+    display: `${perJob(hours)} h`,
+  })),
+);
+
 const ORDERS: { key: ToolOrder; label: string }[] = [
   { key: 'jobs', label: 'Jobs' },
   { key: 'coreHours', label: 'Core-hours' },
@@ -19,23 +78,28 @@ const ORDERS: { key: ToolOrder; label: string }[] = [
 </script>
 
 <template>
-  <div class="card">
-    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
-      <div>
+  <div class="grid gap-6 lg:grid-cols-3">
+  <div class="card lg:col-span-2">
+    <!-- The controls stay at the top right; the title side wraps instead. -->
+    <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div class="min-w-0">
         <h3 class="text-base font-bold">Top {{ ranked.length }} tools</h3>
         <p class="text-xs text-galaxy-muted">
-          versions combined; uploads, conversions and collection operations excluded
+          versions combined; uploads, conversions and collection operations excluded<template v-if="previous"
+            >; rank change vs {{ span(previous) }}</template
+          >
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <div v-if="ranked.length" class="relative">
+      <div class="flex shrink-0 items-center gap-2">
+        <div class="relative">
           <Search class="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-galaxy-muted" aria-hidden="true" />
           <input
             v-model="query"
             type="search"
             placeholder="Search listed tools"
             aria-label="Search the listed tools"
-            class="w-48 rounded-md border border-galaxy-border bg-white py-1 pl-7 pr-7 text-xs [&::-webkit-search-cancel-button]:hidden"
+            :disabled="!ranked.length"
+            class="w-48 rounded-md border border-galaxy-border bg-white py-1 pl-7 pr-7 text-xs disabled:opacity-50 [&::-webkit-search-cancel-button]:hidden"
             @keydown.esc="query = ''"
           />
           <button
@@ -69,7 +133,8 @@ const ORDERS: { key: ToolOrder; label: string }[] = [
     <p v-else-if="shown.length === 0" class="text-sm text-galaxy-muted" role="status">
       None of the {{ ranked.length }} listed tools match “{{ query.trim() }}”.
     </p>
-    <div v-else class="max-h-96 overflow-y-auto">
+    <!-- Room between the scrollbar and the last column's figures. -->
+    <div v-else class="max-h-[30rem] overflow-y-auto pr-3">
       <table class="w-full text-sm">
         <thead class="sticky top-0 bg-white text-xs text-galaxy-muted">
           <tr>
@@ -85,6 +150,9 @@ const ORDERS: { key: ToolOrder; label: string }[] = [
             <td class="py-1" :title="tool.id">
               <span class="font-bold">{{ tool.name }}</span>
               <span v-if="tool.repository" class="ml-1 text-xs text-galaxy-muted">{{ tool.repository }}</span>
+              <span v-if="moved(tool.id)" class="ml-2 text-xs tabular-nums text-galaxy-muted" :title="moved(tool.id)!.title">
+                {{ moved(tool.id)!.text }}
+              </span>
             </td>
             <td class="py-1 pl-2 text-right tabular-nums">{{ integer(tool.jobs) }}</td>
             <td class="py-1 pl-2 text-right tabular-nums">{{ compact(tool.coreHours) }}</td>
@@ -92,5 +160,16 @@ const ORDERS: { key: ToolOrder; label: string }[] = [
         </tbody>
       </table>
     </div>
+  </div>
+  <div class="flex flex-col gap-6">
+    <BarListCard label="Climbers" :rows="climberRows" :caption="climbersCaption" color="#20b2c8" />
+    <BarListCard
+      label="Most core-hours per job"
+      :rows="heavyRows"
+      :caption="`allocated core-hours per job, among the tools listed by ${order === 'jobs' ? 'jobs' : 'core-hours'}`"
+      color="#f4761f"
+      class="flex-1"
+    />
+  </div>
   </div>
 </template>

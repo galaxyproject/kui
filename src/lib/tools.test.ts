@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankTools, toolLabel, searchListed } from './tools';
+import { rankTools, toolLabel, searchListed, climbers, computeHeavy, previousToolPeriod, rankMovement } from './tools';
 import type { ToolCounts } from './types';
 
 const FASTQC = 'toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc';
@@ -61,5 +61,31 @@ describe('searchListed', () => {
   it('lists everything for an empty query and nothing for a miss', () => {
     expect(searchListed(listed, '  ')).toHaveLength(3);
     expect(searchListed(listed, 'bowtie')).toEqual([]);
+  });
+});
+
+describe('rank movement and highlights', () => {
+  const tool = (id: string, jobs: number, coreHours: number | null = null) => ({ id, ...toolLabel(id), jobs, coreHours });
+  const listed = [tool('a', 100, 10), tool('b', 80, 480), tool('c', 50, 5), tool('d', 40, 200)];
+  const previous = [tool('b', 90), tool('a', 70), tool('x', 60), tool('d', 10)];
+
+  it('moves each listed tool against its previous rank, new when it did not run', () => {
+    const movement = rankMovement(listed, previous);
+    expect(movement.get('a')).toEqual({ kind: 'up', places: 1, was: 2 });
+    expect(movement.get('b')).toEqual({ kind: 'down', places: 1, was: 1 });
+    expect(movement.get('c')).toEqual({ kind: 'new' });
+    expect(climbers(listed, movement).map(({ tool, places }) => [tool.id, places])).toEqual([['a', 1]]);
+    // a climbed from #2, outside a previous top 1, so it does not count.
+    expect(climbers(listed, movement, 5, 1)).toEqual([]);
+  });
+
+  it('ranks compute-heavy tools by core-hours per job', () => {
+    expect(computeHeavy(listed, 2).map(({ tool, perJob }) => [tool.id, perJob])).toEqual([['b', 6], ['d', 5]]);
+  });
+
+  it('finds the previous period only when tool data covers all of it', () => {
+    const source = { months: ['2026-01', '2026-02', '2026-03', '2026-04'], entries: [] };
+    expect(previousToolPeriod([source], '2026-03', '2026-04')).toEqual({ from: '2026-01', to: '2026-02' });
+    expect(previousToolPeriod([source], '2026-02', '2026-04')).toBeNull();
   });
 });

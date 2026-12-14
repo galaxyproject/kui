@@ -24,6 +24,8 @@ const props = withDefaults(
 );
 
 const largest = computed(() => Math.max(...props.rows.map((row) => row.value), 0));
+// Without changes to show, the label takes that column's room.
+const hasChanges = computed(() => props.rows.some((row) => row.change != null));
 const width = (value: number) => (largest.value > 0 ? `${(value / largest.value) * 100}%` : '0%');
 </script>
 
@@ -37,9 +39,12 @@ const width = (value: number) => (largest.value > 0 ? `${(value / largest.value)
       <li
         v-for="row in rows"
         :key="row.label"
-        class="grid grid-cols-[8.5rem_1fr_auto_3.5rem] items-center gap-x-2"
+        :class="[
+          'grid items-center gap-x-2',
+          hasChanges ? 'grid-cols-[8.5rem_1fr_auto_3.5rem]' : 'grid-cols-[11.5rem_1fr_auto]',
+        ]"
       >
-        <div class="truncate">
+        <div class="truncate" :title="row.note ? `${row.label} ${row.note}` : row.label">
           <span class="text-sm font-semibold">{{ row.label }}</span>
           <span v-if="row.note" class="ml-1 text-xs text-galaxy-muted">{{ row.note }}</span>
         </div>
@@ -48,7 +53,7 @@ const width = (value: number) => (largest.value > 0 ? `${(value / largest.value)
         </div>
         <div class="text-right text-sm font-bold tabular-nums">{{ row.display }}</div>
         <!-- Direction only, uncoloured, as in ChangeChip. -->
-        <div class="text-right text-xs tabular-nums text-galaxy-muted">
+        <div v-if="hasChanges" class="text-right text-xs tabular-nums text-galaxy-muted">
           <template v-if="row.change != null">
             <span v-if="row.change !== 0" aria-hidden="true">{{ row.change > 0 ? '▲' : '▼' }}</span>
             {{ signedPercent(row.change) }}
