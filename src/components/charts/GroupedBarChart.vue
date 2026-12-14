@@ -8,6 +8,7 @@ import {
   SERIES_COLORS,
   GALAXY_ALERT,
   GALAXY_TREND,
+  INSET_MAX_MONTHS,
   PRIOR_YEAR_SERIES,
   TREND_SERIES,
   type TooltipComparison,
@@ -36,9 +37,10 @@ const props = withDefaults(
     /** Prior-period values shown beneath each tooltip row. */
     comparison?: TooltipComparison | null;
     /** Same-month-last-year values, drawn as a faded bar behind a single bar
-     *  series ('cap'), or as a narrower outlined box over each month's bars
-     *  ('inset'), which also shows a prior year that ran lower and works with
-     *  stacked bars. Ignored when the prior year holds no data. */
+     *  series ('cap'), or as a narrow bar in a pale tint of the first series'
+     *  colour centred inside each month's bars ('inset'), which also shows a
+     *  prior year that ran lower and works with stacked bars. Ignored when the
+     *  prior year holds no data. */
     ghost?: Series | null;
     ghostStyle?: 'cap' | 'inset';
     stack?: boolean;
@@ -63,8 +65,21 @@ const props = withDefaults(
 const BAR_MAX_WIDTH = 28;
 const BACKDROP_MAX_WIDTH = 38;
 const BACKDROP_OUTLINE = '#c9d0d9';
-const INSET_MAX_WIDTH = 12;
-const INSET_OUTLINE = '#8a93a6';
+// With an inset, the current bar widens a little so the inset has room.
+const INSET_BAR_WIDTH = '55%';
+const INSET_BAR_MAX_WIDTH = 36;
+const INSET_BACKDROP_WIDTH = '78%';
+const INSET_BACKDROP_MAX_WIDTH = 46;
+const INSET_WIDTH = '24%';
+const INSET_MAX_WIDTH = 14;
+const INSET_MIN_WIDTH = 5;
+
+/** Mixes a #rrggbb colour toward white by `amount` (0 to 1). */
+function tint(hex: string, amount: number): string {
+  const channels = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+  const mixed = channels.map((c) => Math.round(c + (255 - c) * amount));
+  return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
 
 // Overlapping bars share one slot via barGap, which would collapse a genuinely
 // grouped chart, so the ghost only applies to single-series charts. An all-null
@@ -72,6 +87,7 @@ const INSET_OUTLINE = '#8a93a6';
 // legend entry for nothing.
 const ghostValues = computed(() => {
   if (!props.ghost || (props.ghostStyle === 'cap' && props.bars.length !== 1)) return null;
+  if (props.ghostStyle === 'inset' && props.months.length > INSET_MAX_MONTHS) return null;
   return props.ghost.some((value) => value !== null) ? props.ghost : null;
 });
 
@@ -80,6 +96,8 @@ const ghostValues = computed(() => {
 const trendValues = computed(() =>
   props.trend?.some((value) => value !== null) ? props.trend : null,
 );
+
+const inset = computed(() => Boolean(ghostValues.value) && props.ghostStyle === 'inset');
 
 const option = computed(() => {
   const base = baseOption(props.months);
@@ -95,8 +113,8 @@ const option = computed(() => {
       data: series.values,
       stack: props.stack ? 'total' : series.group,
       itemStyle: { color, borderRadius: props.stack || series.group ? 0 : 2 },
-      barWidth: props.backdrop ? '45%' : undefined,
-      barMaxWidth: BAR_MAX_WIDTH,
+      barWidth: inset.value ? INSET_BAR_WIDTH : props.backdrop ? '45%' : undefined,
+      barMaxWidth: inset.value ? INSET_BAR_MAX_WIDTH : BAR_MAX_WIDTH,
       z: 3,
       markLine,
     };
@@ -109,7 +127,8 @@ const option = computed(() => {
   // Hidden copies of the month axis let the backdrop and the inset box be
   // centred on each month at their own widths.
   const backdropAxis = props.backdrop ? 1 : null;
-  const insetAxis = ghostValues.value && props.ghostStyle === 'inset' ? (props.backdrop ? 2 : 1) : null;
+  const insetAxis = inset.value ? (props.backdrop ? 2 : 1) : null;
+  const insetColor = props.bars[0]?.color ?? SERIES_COLORS[0];
   const ghostSeries = ghostValues.value && insetAxis !== null
     ? [
         {
@@ -117,14 +136,16 @@ const option = computed(() => {
           name: PRIOR_YEAR_SERIES,
           data: ghostValues.value,
           xAxisIndex: insetAxis,
-          barWidth: '24%',
+          barWidth: INSET_WIDTH,
           barMaxWidth: INSET_MAX_WIDTH,
+          barMinWidth: INSET_MIN_WIDTH,
           z: 4,
           silent: true,
           itemStyle: {
-            color: 'rgba(255, 255, 255, 0.3)',
-            borderColor: INSET_OUTLINE,
-            borderWidth: 1,
+            color: tint(insetColor, 0.7),
+            // Partly see-through, so it reads as behind the current bar.
+            opacity: 0.6,
+            borderRadius: 1,
           },
         },
       ]
@@ -175,8 +196,8 @@ const option = computed(() => {
           name: props.backdrop.name,
           data: props.backdrop.values,
           xAxisIndex: backdropAxis,
-          barWidth: '68%',
-          barMaxWidth: BACKDROP_MAX_WIDTH,
+          barWidth: inset.value ? INSET_BACKDROP_WIDTH : '68%',
+          barMaxWidth: inset.value ? INSET_BACKDROP_MAX_WIDTH : BACKDROP_MAX_WIDTH,
           z: 1,
           // An outline, so the prior-year fill behind the main bar stays legible.
           itemStyle: {

@@ -297,7 +297,7 @@ const contentTotals = computed(() =>
       <h2 class="section-heading">Job outcomes</h2>
       <ChartCard
         title="Failed jobs per month"
-        subtitle="share of finished jobs where a server reports the breakdown, otherwise of all jobs; dashed lines show each server's range average"
+        subtitle="share of finished jobs where a server reports the breakdown (user-deleted jobs left out, so it reads higher), otherwise of all jobs; dashed lines: each server's range average"
       >
         <GroupedBarChart
           :months="months"

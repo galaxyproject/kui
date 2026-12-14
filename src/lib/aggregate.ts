@@ -5,6 +5,7 @@ import {
   average,
   latest,
   outcomeShares,
+  failureAverage,
   ratioSeries,
   valueAt,
   recordsAt,
@@ -175,18 +176,13 @@ export function storageTotal(inputs: AggregateInput[], to: string): StorageTotal
 export function failureShareByServer(inputs: AggregateInput[], months: string[]): ServerSeries[] {
   return inputs.map(({ server, snapshot }) => {
     const shares = outcomeShares(recordsAt(snapshot.months, months));
-    const values = months.map((_, i) => {
-      const parts = [shares.toolError[i], shares.runFailed[i], shares.neverRan[i]];
-      if (parts.every((part) => part === null)) return shares.unclassified[i];
-      return parts.reduce<number>((total, part) => total + (part ?? 0), 0);
-    });
     return {
       id: server.id,
       name: server.name,
       shortName: server.shortName,
       color: server.color,
-      values,
-      average: average(values),
+      values: shares.failed,
+      average: failureAverage(shares.failed, shares.finished).value,
     };
   });
 }

@@ -34,6 +34,9 @@ export interface TooltipComparison {
 /** Name of the faded prior-year series drawn behind the current bars. Shared so
  *  the chart and the tooltip agree on which series to leave out of the rows. */
 export const PRIOR_YEAR_SERIES = 'Same month, prior year';
+// Beyond the two-year preset an inset prior-year bar shrinks to hairlines that
+// read as noise; the tooltip still states the prior year.
+export const INSET_MAX_MONTHS = 25;
 
 /** Trend line colour, chosen to stay legible over the dark, cyan and magenta
  *  series it has to cross. */

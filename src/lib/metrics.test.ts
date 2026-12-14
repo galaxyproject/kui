@@ -8,6 +8,7 @@ import {
   hasData,
   newestWithYearChange,
   outcomeShares,
+  failureAverage,
   jobShare,
   latest,
   latestInSeries,
@@ -120,6 +121,21 @@ describe('outcomeShares', () => {
       { ...records[0], outcomes: { ...outcomes, new_user_finished_jobs: null, new_user_failed_jobs: null } },
     ]);
     expect(withoutNewUsers.newUsers).toEqual([20]);
+    expect(shares.failed[0]).toBe(10);
+    expect(shares.failed[1]).toBeCloseTo(7);
+    expect(shares.finished).toEqual([true, false]);
+    expect(withoutNewUsers.newUsersFinished).toEqual([false]);
+  });
+});
+
+describe('failureAverage', () => {
+  it('averages only the months over finished jobs when the range has any', () => {
+    expect(failureAverage([10, 8, 6], [false, true, true])).toEqual({ value: 7, basis: 'finished' });
+  });
+
+  it('falls back to the months over all jobs, skipping gaps', () => {
+    expect(failureAverage([10, null, 6], [false, false, false])).toEqual({ value: 8, basis: 'all' });
+    expect(failureAverage([10, null], [false, true])).toEqual({ value: 10, basis: 'all' });
   });
 });
 

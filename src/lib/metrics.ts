@@ -212,7 +212,12 @@ export interface OutcomeShares {
   neverRan: Series;
   /** Errored share for months without a gxrdb breakdown (legacy counts). */
   unclassified: Series;
+  /** All failed jobs, from the breakdown where a month has one. */
+  failed: Series;
+  /** Whether `failed` divides by finished jobs (a breakdown) that month. */
+  finished: boolean[];
   newUsers: Series;
+  newUsersFinished: boolean[];
 }
 
 /** Failed jobs as shares of each month's jobs. Months with gxrdb outcomes are
@@ -220,24 +225,46 @@ export interface OutcomeShares {
  *  errored count over all jobs, unsplit. New users' rate follows the same
  *  choice per month. */
 export function outcomeShares(months: MonthRecord[]): OutcomeShares {
-  const split = (record: MonthRecord) => valueAt(record, 'finished_jobs') !== null;
-  const share = (record: MonthRecord, key: MetricKey) =>
-    split(record) ? ratio(valueAt(record, key), valueAt(record, 'finished_jobs')) : null;
+  const finished = months.map((record) => valueAt(record, 'finished_jobs') !== null);
+  const share = (record: MonthRecord, i: number, key: MetricKey) =>
+    finished[i] ? ratio(valueAt(record, key), valueAt(record, 'finished_jobs')) : null;
+  const toolError = months.map((record, i) => share(record, i, 'tool_error_jobs'));
+  const runFailed = months.map((record, i) => share(record, i, 'run_failed_jobs'));
+  const neverRan = months.map((record, i) => share(record, i, 'never_ran_jobs'));
+  const unclassified = months.map((record, i) =>
+    finished[i] ? null : ratio(valueAt(record, 'errored'), valueAt(record, 'month_jobs')),
+  );
+  // New-user counts arrive once every account is collected, which can be
+  // after a month's outcomes are complete.
+  const newUsersFinished = months.map((record) => valueAt(record, 'new_user_finished_jobs') !== null);
   return {
-    toolError: months.map((record) => share(record, 'tool_error_jobs')),
-    runFailed: months.map((record) => share(record, 'run_failed_jobs')),
-    neverRan: months.map((record) => share(record, 'never_ran_jobs')),
-    unclassified: months.map((record) =>
-      split(record) ? null : ratio(valueAt(record, 'errored'), valueAt(record, 'month_jobs')),
-    ),
-    // New-user counts arrive once every account is collected, which can be
-    // after a month's outcomes are complete.
-    newUsers: months.map((record) =>
-      valueAt(record, 'new_user_finished_jobs') !== null
+    toolError,
+    runFailed,
+    neverRan,
+    unclassified,
+    failed: months.map((_, i) => {
+      const parts = [toolError[i], runFailed[i], neverRan[i]];
+      if (parts.every((part) => part === null)) return unclassified[i];
+      return parts.reduce<number>((total, part) => total + (part ?? 0), 0);
+    }),
+    finished,
+    newUsers: months.map((record, i) =>
+      newUsersFinished[i]
         ? ratio(valueAt(record, 'new_user_failed_jobs'), valueAt(record, 'new_user_finished_jobs'))
         : ratio(valueAt(record, 'errored_by_new_users'), valueAt(record, 'by_new_users')),
     ),
+    newUsersFinished,
   };
+}
+
+export type FailureBasis = 'finished' | 'all';
+
+/** Mean of a failure series over months that share one denominator: the
+ *  months over finished jobs when the range has any, otherwise all months.
+ *  Mixing the two would blend shares of different job populations. */
+export function failureAverage(values: Series, finished: boolean[]): { value: number | null; basis: FailureBasis } {
+  const basis: FailureBasis = finished.some((f, i) => f && values[i] !== null) ? 'finished' : 'all';
+  return { value: average(values.filter((_, i) => finished[i] === (basis === 'finished'))), basis };
 }
 
 /** The newest value in range and its change from the same month a year

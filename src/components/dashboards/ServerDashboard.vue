@@ -13,13 +13,14 @@ import LineChart from '../charts/LineChart.vue';
 import StackedBarChart from '../charts/StackedBarChart.vue';
 import ChartCard from '../cards/ChartCard.vue';
 import GaugeCard from '../cards/GaugeCard.vue';
+import InsetStatCard from '../cards/InsetStatCard.vue';
 import SparkStatCard from '../cards/SparkStatCard.vue';
 import StatCard from '../cards/StatCard.vue';
 import TopToolsCard from '../cards/TopToolsCard.vue';
 import { useMonthRange } from '../../lib/useMonthRange';
 import { bytes, compact, dayLabel, integer, monthLabel, percent, shiftMonth } from '../../lib/format';
 import { storageForRange } from '../../lib/storage';
-import { GALAXY_ACCENT, GALAXY_ALERT, GALAXY_DARK, GALAXY_PRIMARY } from '../../lib/echarts';
+import { GALAXY_ACCENT, GALAXY_DARK, GALAXY_PRIMARY, INSET_MAX_MONTHS } from '../../lib/echarts';
 import {
   average,
   deltaByMonth,
@@ -30,14 +31,15 @@ import {
   movingAverageByMonth,
   newestWithYearChange,
   outcomeShares,
+  failureAverage,
   percentChange,
   precedingWindow,
-  ratioSeries,
   recordsAt,
   retentionSeries,
   series,
   sliceRange,
   sum,
+  ratioSeries,
   valueAt,
   type MetricKey,
 } from '../../lib/metrics';
@@ -77,7 +79,13 @@ const engagedDayPlusAverage = computed(() => average(series(rows.value, 'engaged
 
 const totalJobs = computed(() => latest(rows.value, 'total_jobs'));
 const monthJobsAverage = computed(() => average(series(rows.value, 'month_jobs')));
-const newUserJobShare = computed(() => ratioSeries(rows.value, 'by_new_users', 'month_jobs'));
+const monthJobsTotal = computed(() => sum(series(rows.value, 'month_jobs')));
+const newUserJobsShare = computed(() => average(ratioSeries(rows.value, 'by_new_users', 'month_jobs')));
+const newUserJobsTotal = computed(() => sum(series(rows.value, 'by_new_users')));
+const newUserDayPlusJobsShare = computed(() =>
+  average(ratioSeries(rows.value, 'by_new_users_engaged_day_plus', 'month_jobs')),
+);
+const newUserDayPlusJobsTotal = computed(() => sum(series(rows.value, 'by_new_users_engaged_day_plus')));
 
 const YEAR = -12;
 
@@ -139,6 +147,17 @@ function averageChange(key: MetricKey) {
   return { percent: change, label: `vs avg. ${monthLabel(window.from)}–${monthLabel(window.to)}` };
 }
 
+/** Like averageChange, for the mean monthly share `numerator / denominator`. */
+function shareChange(numerator: MetricKey, denominator: MetricKey) {
+  const window = priorWindow.value;
+  if (!window) return null;
+  const current = average(ratioSeries(rows.value, numerator, denominator));
+  const prior = average(ratioSeries(sliceRange(props.snapshot.months, window.from, window.to), numerator, denominator));
+  const change = percentChange(current, prior);
+  if (change === null) return null;
+  return { percent: change, label: `vs avg. ${monthLabel(window.from)}–${monthLabel(window.to)}` };
+}
+
 // Not a cumulative counter but a point-in-time inventory, so it keeps its
 // absolute value rather than becoming a delta.
 const toolsInstalled = computed(() => latest(rows.value, 'tool_installs'));
@@ -169,26 +188,37 @@ const engagedBars = computed(() => {
   ];
 });
 
-const hasOutcomes = has('finished_jobs');
-const allOutcomes = computed(() => rows.value.every((record) => valueAt(record, 'finished_jobs') !== null));
-const failureCaption = computed(() => {
-  if (!hasOutcomes.value) return 'of monthly jobs';
-  return allOutcomes.value ? 'of finished jobs' : 'of finished jobs; of all jobs in months without a breakdown';
-});
-const outcomes = computed(() => outcomeShares(rows.value));
-const failureShare = computed(() =>
-  months.value.map((_, i) => {
-    const parts = [outcomes.value.toolError[i], outcomes.value.runFailed[i], outcomes.value.neverRan[i]];
-    if (parts.every((part) => part === null)) return outcomes.value.unclassified[i];
-    return parts.reduce<number>((total, part) => total + (part ?? 0), 0);
-  }),
+const jobsSubtitle = computed(() =>
+  [
+    hasCompute.value ? 'dashed outline: allocated core-hours' : '',
+    months.value.length <= INSET_MAX_MONTHS ? 'pale inner bar: same month a year earlier' : '',
+  ]
+    .filter(Boolean)
+    .join('; '),
 );
-const outcomeBars = computed(() => [
-  { name: 'Tool reported an error', values: outcomes.value.toolError, color: GALAXY_ALERT },
-  { name: 'Failed during the run, no tool error', values: outcomes.value.runFailed, color: '#f4761f' },
-  { name: 'Failed before running', values: outcomes.value.neverRan, color: '#9aa3b5' },
-  { name: 'Failed (no breakdown)', values: outcomes.value.unclassified, color: '#f2a7cb' },
-]);
+
+const outcomes = computed(() => outcomeShares(rows.value));
+// Shares of finished jobs exclude jobs users deleted, so they read higher than
+// the legacy share of all jobs; each average keeps to one of the two.
+const failedAverage = computed(() => failureAverage(outcomes.value.failed, outcomes.value.finished));
+const newUsersFailedAverage = computed(() =>
+  failureAverage(outcomes.value.newUsers, outcomes.value.newUsersFinished),
+);
+const mixedOutcomes = computed(() => {
+  const present = outcomes.value.finished.filter((_, i) => outcomes.value.failed[i] !== null);
+  return present.includes(true) && present.includes(false);
+});
+const failureCaption = computed(() => {
+  if (failedAverage.value.basis === 'all') return 'of all jobs';
+  return mixedOutcomes.value ? 'of finished jobs, months with a breakdown' : 'of finished jobs';
+});
+// Finished jobs leave out jobs users deleted, so these shares read higher
+// than the older share of all jobs.
+const failuresCaption = computed(() =>
+  failedAverage.value.basis === newUsersFailedAverage.value.basis
+    ? failureCaption.value
+    : `${failureCaption.value}; new users: of all their jobs`,
+);
 
 // Loyalty: accounts registered at least `months` before the month's end that
 // ran a job in the trailing `window` months, which lengthens with the age.
@@ -464,15 +494,41 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
     <!-- Jobs and compute -->
     <section v-if="hasJobs">
       <h2 class="section-heading">Jobs and compute</h2>
-      <div class="grid gap-6 lg:grid-cols-3">
+      <div class="grid gap-6 md:grid-cols-3">
+        <InsetStatCard
+          label="Jobs"
+          :insets="[
+            { label: 'Monthly average', value: compact(monthJobsAverage) },
+            { label: 'Total in range', value: compact(monthJobsTotal) },
+          ]"
+          :caption="totalJobs ? `${compact(totalJobs.value)} in all as of ${monthLabel(totalJobs.month)}` : ''"
+          :change="averageChange('month_jobs')"
+        />
+        <InsetStatCard
+          v-if="hasCompute"
+          label="Allocated core-hours"
+          :insets="[
+            { label: 'Monthly average', value: compact(coreHoursAverage) },
+            { label: 'Total in range', value: compact(coreHoursTotal) },
+          ]"
+          caption="runtime × allocated cores; months with data"
+          :change="averageChange('allocated_core_hours')"
+        />
+        <InsetStatCard
+          label="GPU jobs"
+          :insets="[
+            { label: 'Monthly average', value: '—' },
+            { label: 'Total in range', value: '—' },
+          ]"
+          caption="not collected yet: needs GPU job details from Galaxy"
+          placeholder
+        />
+      </div>
+      <div class="mt-6 grid gap-6 lg:grid-cols-3">
         <ChartCard
           class="lg:col-span-2"
           :title="hasCompute ? 'Jobs and allocated core-hours per month' : 'Jobs per month'"
-          :subtitle="
-            hasCompute
-              ? 'dashed outline: allocated core-hours; pale cap: prior year ran higher'
-              : 'pale cap marks months the prior year ran higher'
-          "
+          :subtitle="jobsSubtitle"
         >
           <GroupedBarChart
             :months="months"
@@ -483,7 +539,7 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
                 : null
             "
             :trend="trendSeries('month_jobs')"
-            :height="hasCompute ? 'h-[30rem]' : 'h-72'"
+            :height="hasCompute ? 'h-[28rem]' : 'h-72'"
             :comparison="
               yearOverYear({
                 'Number of jobs': 'month_jobs',
@@ -491,76 +547,36 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
               })
             "
             :ghost="priorYearSeries('month_jobs')"
+            ghost-style="inset"
           />
         </ChartCard>
-        <div class="grid content-start gap-6">
-          <SparkStatCard
-            label="Avg. monthly jobs"
-            :value="compact(monthJobsAverage)"
-            :caption="totalJobs ? `${compact(totalJobs.value)} total as of ${monthLabel(totalJobs.month)}` : ''"
-            :change="averageChange('month_jobs')"
-            :months="months"
-            :values="series(rows, 'month_jobs')"
-            :color="GALAXY_ACCENT"
-          />
-          <SparkStatCard
-            v-if="hasCompute"
-            label="Allocated core-hours"
-            :insets="[
-              { label: 'Monthly average', value: compact(coreHoursAverage) },
-              { label: 'Total in range', value: compact(coreHoursTotal) },
-            ]"
-            caption="runtime × allocated cores; months with data"
-            :change="averageChange('allocated_core_hours')"
-            :months="months"
-            :values="series(rows, 'allocated_core_hours')"
-            :color="GALAXY_PRIMARY"
-          />
-          <SparkStatCard
+        <!-- Rows stretch with the chart card, so both columns end together. -->
+        <div class="grid auto-rows-fr gap-6">
+          <InsetStatCard
             label="Jobs by new users"
-            :value="percent(average(newUserJobShare))"
-            caption="of monthly jobs, by accounts registered that month"
-            :months="months"
-            :values="newUserJobShare"
-            :format="percent"
-            :color="GALAXY_PRIMARY"
+            :insets="[
+              { label: 'Share of monthly jobs', value: percent(newUserJobsShare) },
+              { label: 'Total in range', value: compact(newUserJobsTotal) },
+            ]"
+            caption="accounts registered in the month they ran the job"
+            :change="shareChange('by_new_users', 'month_jobs')"
           />
-        </div>
-      </div>
-    </section>
-
-    <!-- Job outcomes -->
-    <section v-if="hasJobs">
-      <h2 class="section-heading">Job outcomes</h2>
-      <div class="grid gap-6 lg:grid-cols-3">
-        <ChartCard
-          class="lg:col-span-2"
-          title="Failed jobs per month"
-          :subtitle="
-            hasOutcomes
-              ? 'share of finished jobs (not copied, imported or deleted by the user); line: jobs by new users'
-              : 'share of monthly jobs; line: jobs by new users'
-          "
-        >
-          <GroupedBarChart
-            :months="months"
-            :bars="outcomeBars"
-            :line="{ name: 'New users\' jobs failed', values: outcomes.newUsers, color: GALAXY_PRIMARY }"
-            :stack="true"
-            :percent-axis="true"
+          <InsetStatCard
+            label="Jobs by new users engaged >1 day"
+            :insets="[
+              { label: 'Share of monthly jobs', value: percent(newUserDayPlusJobsShare) },
+              { label: 'Total in range', value: compact(newUserDayPlusJobsTotal) },
+            ]"
+            caption="new accounts that ran jobs on more than one day that month"
+            :change="shareChange('by_new_users_engaged_day_plus', 'month_jobs')"
           />
-        </ChartCard>
-        <div class="grid content-start gap-6">
-          <StatCard
+          <InsetStatCard
             label="Avg. failed jobs"
-            :value="percent(average(failureShare))"
-            :caption="failureCaption"
-          />
-          <StatCard
-            label="Avg. failed jobs by new users"
-            :value="percent(average(outcomes.newUsers))"
-            caption="of their jobs"
-            size="md"
+            :insets="[
+              { label: 'All users', value: percent(failedAverage.value) },
+              { label: 'New users', value: percent(newUsersFailedAverage.value) },
+            ]"
+            :caption="failuresCaption"
           />
         </div>
       </div>
