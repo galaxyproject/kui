@@ -176,7 +176,10 @@ async function fetchStorage(bq, gxrdb) {
 // Galaxy's own upload, conversion, metadata and collection-operation tools
 // are left out of the ranking; versions of one Toolshed tool are combined.
 // Every month's top 200 by jobs or by core-hours are kept, so the dashboard
-// can rank any selected range without carrying ~2,400 tools a month.
+// can rank any selected range without carrying ~2,400 tools a month. Each
+// month also carries its count of distinct Toolshed tools run: user-defined
+// and other local tools are left out, as one user re-versioning a tool can
+// add thousands of IDs in a month.
 const TOOL_CANDIDATES_PER_MONTH = 200;
 async function fetchTools(bq, gxrdb) {
   const table = (name) => `\`${gxrdb.projectId}.${gxrdb.publicationDataset}.${name}\``;
@@ -201,8 +204,8 @@ async function fetchTools(bq, gxrdb) {
         FROM tools)
       WHERE by_jobs <= ${TOOL_CANDIDATES_PER_MONTH}
         OR (core_hours IS NOT NULL AND by_core_hours <= ${TOOL_CANDIDATES_PER_MONTH})
-    ), tool_months AS (SELECT DISTINCT month FROM tools)
-    SELECT FORMAT_DATE('%Y-%m', p.month) AS month, c.tool, t.jobs,
+    ), tool_months AS (SELECT month, COUNTIF(STRPOS(tool, '/repos/') > 0) AS distinct_tools FROM tools GROUP BY month)
+    SELECT FORMAT_DATE('%Y-%m', p.month) AS month, p.distinct_tools, c.tool, t.jobs,
       CAST(ROUND(t.core_hours, 1) AS STRING) AS core_hours
     FROM tool_months p CROSS JOIN candidates c LEFT JOIN tools t ON t.month = p.month AND t.tool = c.tool
     ORDER BY c.tool, month`;
@@ -212,6 +215,7 @@ async function fetchTools(bq, gxrdb) {
     params: { server: gxrdb.serverId, epoch: gxrdb.sourceEpoch },
   });
   const months = [...new Set(rows.map((row) => row.month))].sort();
+  const distinctTools = months.map(() => 0);
   const byTool = new Map();
   for (const row of rows) {
     if (!byTool.has(row.tool)) {
@@ -219,12 +223,13 @@ async function fetchTools(bq, gxrdb) {
     }
     const entry = byTool.get(row.tool);
     const index = months.indexOf(row.month);
+    distinctTools[index] = toNumber(row.distinct_tools);
     // Collected months are complete, so a tool with no jobs that month ran
     // zero jobs; core-hours stay null when its jobs reported no metrics.
     entry.jobs[index] = toNumber(row.jobs) ?? 0;
     entry.core_hours[index] = row.jobs === null ? 0 : toNumber(row.core_hours);
   }
-  return { months, entries: [...byTool.values()] };
+  return { months, distinct_tools: distinctTools, entries: [...byTool.values()] };
 }
 
 function allMonthsBetween(first, last) {

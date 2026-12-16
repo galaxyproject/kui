@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankTools, toolLabel, searchListed, climbers, computeHeavy, previousToolPeriod, rankMovement } from './tools';
+import { rankTools, toolLabel, searchListed, climbers, computeHeavy, previousToolPeriod, rankMovement, distinctToolsSeries } from './tools';
 import type { ToolCounts } from './types';
 
 const FASTQC = 'toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc';
@@ -87,5 +87,25 @@ describe('rank movement and highlights', () => {
     const source = { months: ['2026-01', '2026-02', '2026-03', '2026-04'], entries: [] };
     expect(previousToolPeriod([source], '2026-03', '2026-04')).toEqual({ from: '2026-01', to: '2026-02' });
     expect(previousToolPeriod([source], '2026-02', '2026-04')).toBeNull();
+  });
+});
+
+describe('distinctToolsSeries', () => {
+  const counted: ToolCounts = { months: ['2026-01', '2026-02'], distinct_tools: [40, 45], entries: [] };
+
+  it('lines the counts up with the range, null where not collected', () => {
+    expect(distinctToolsSeries([counted], '2025-12', '2026-02')).toEqual({
+      months: ['2025-12', '2026-01', '2026-02'],
+      values: [null, 40, 45],
+    });
+  });
+
+  it('does not add counts from several servers, whose tools overlap', () => {
+    expect(distinctToolsSeries([counted, counted], '2026-01', '2026-02').values).toEqual([null, null]);
+  });
+
+  it('ignores sources fetched before the counts existed', () => {
+    const uncounted: ToolCounts = { months: ['2026-01'], entries: [] };
+    expect(distinctToolsSeries([counted, uncounted], '2026-01', '2026-01').values).toEqual([40]);
   });
 });

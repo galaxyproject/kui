@@ -95,6 +95,9 @@ export interface ToolEntry {
 
 export interface ToolCounts {
   months: string[];
+  /** Distinct Toolshed tools run each month, versions combined; absent from
+   *  snapshots fetched before it was added. */
+  distinct_tools?: number[];
   entries: ToolEntry[];
 }
 

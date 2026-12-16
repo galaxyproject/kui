@@ -74,6 +74,7 @@ export const monthRecordSchema = z.object({
 export const toolCountsSchema = z
   .object({
     months: z.array(monthKey),
+    distinct_tools: z.array(z.number().int().nonnegative()).optional(),
     entries: z.array(
       z.object({
         id: z.string().min(1),
@@ -89,6 +90,10 @@ export const toolCountsSchema = z
           entry.jobs.length === tools.months.length && entry.core_hours.length === tools.months.length,
       ),
     'tool values must align with tool months',
+  )
+  .refine(
+    (tools) => tools.distinct_tools === undefined || tools.distinct_tools.length === tools.months.length,
+    'distinct tool counts must align with tool months',
   );
 
 export const storageObservationSchema = z.object({

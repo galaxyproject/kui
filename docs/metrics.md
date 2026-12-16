@@ -102,7 +102,8 @@ primary file and extra dataset files. Dataset associations in histories and
 libraries can refer to the same dataset; sum each dataset row once rather than
 joining associations and multiplying its size.
 
-gxadmin's `dataset-storage-v1` definition (gxadmin PR #198) implements this
+gxadmin's `dataset-storage-v1` definition (merged in gxadmin PR #198) implements
+this
 contract:
 
 - Include non-purged stored datasets in configured and user-owned object stores,
@@ -216,3 +217,10 @@ Toolshed tool, leaves out Galaxy's internal tools (`__*`, `CONVERTER_*`,
 `upload1`), and keeps every tool that reaches any month's top 200 by jobs or by
 core-hours. The dashboard ranks the top 100 over the selected range by either
 measure; network rankings combine servers before truncating.
+
+Each month's snapshot also counts the distinct Toolshed tools run (IDs with
+`/repos/`, versions combined). User-defined and other local tools are left out:
+on org in mid-2026, one user re-versioning tools added up to 6,500 IDs a month
+with one or two jobs each. The "Tools run" card shows the monthly average over
+the range and a sparkline. The network page shows it only while one server
+reports counts, as tools overlap between servers and counts cannot be added.

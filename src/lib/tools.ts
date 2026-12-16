@@ -115,3 +115,23 @@ export function computeHeavy(listed: RankedTool[], count = 5) {
     .sort((a, b) => b.perJob - a.perJob)
     .slice(0, count);
 }
+
+/** Distinct tools run in each month of `from`–`to`, null where uncollected.
+ *  Null throughout unless exactly one source has the counts: tools run on
+ *  several servers overlap, so their counts cannot be added. */
+export function distinctToolsSeries(sources: ToolCounts[], from: string, to: string): {
+  months: string[];
+  values: (number | null)[];
+} {
+  const counted = sources.filter((source) => source.distinct_tools);
+  const months: string[] = [];
+  for (let month = from; month <= to; month = shiftMonth(month, 1)) months.push(month);
+  const only = counted.length === 1 ? counted[0] : null;
+  return {
+    months,
+    values: months.map((month) => {
+      const index = only ? only.months.indexOf(month) : -1;
+      return index === -1 ? null : only!.distinct_tools![index];
+    }),
+  };
+}

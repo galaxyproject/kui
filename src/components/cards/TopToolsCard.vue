@@ -2,10 +2,13 @@
 import { computed, ref } from 'vue';
 import { Search, X } from '@lucide/vue';
 import BarListCard from './BarListCard.vue';
+import Sparkline from '../charts/Sparkline.vue';
 import { compact, integer, monthLabel } from '../../lib/format';
+import { average } from '../../lib/metrics';
 import {
   climbers,
   computeHeavy,
+  distinctToolsSeries,
   previousToolPeriod,
   rankMovement,
   rankTools,
@@ -71,6 +74,15 @@ const heavyRows = computed(() =>
   })),
 );
 
+// Months before the first count would only draw blank space.
+const toolsRun = computed(() => {
+  const series = distinctToolsSeries(props.sources, props.from, props.to);
+  const first = series.values.findIndex((value) => value !== null);
+  if (first === -1) return null;
+  const values = series.values.slice(first);
+  return { months: series.months.slice(first), values, average: average(values) };
+});
+
 const ORDERS: { key: ToolOrder; label: string }[] = [
   { key: 'jobs', label: 'Jobs' },
   { key: 'coreHours', label: 'Core-hours' },
@@ -79,7 +91,7 @@ const ORDERS: { key: ToolOrder; label: string }[] = [
 
 <template>
   <div class="grid gap-6 lg:grid-cols-3">
-  <div class="card lg:col-span-2">
+  <div class="card flex flex-col lg:col-span-2">
     <!-- The controls stay at the top right; the title side wraps instead. -->
     <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div class="min-w-0">
@@ -133,8 +145,11 @@ const ORDERS: { key: ToolOrder; label: string }[] = [
     <p v-else-if="shown.length === 0" class="text-sm text-galaxy-muted" role="status">
       None of the {{ ranked.length }} listed tools match “{{ query.trim() }}”.
     </p>
-    <!-- Room between the scrollbar and the last column's figures. -->
-    <div v-else class="max-h-[30rem] overflow-y-auto pr-3">
+    <!-- pr-3: room between the scrollbar and the last column's figures. -->
+    <!-- Positioned absolutely on wide screens, the list adds nothing to the
+         row's height, so it fills the side column's height and scrolls. -->
+    <div v-else class="lg:relative lg:min-h-[24rem] lg:flex-1">
+    <div class="max-h-[30rem] overflow-y-auto pr-3 lg:absolute lg:inset-0 lg:max-h-none">
       <table class="w-full text-sm">
         <thead class="sticky top-0 bg-white text-xs text-galaxy-muted">
           <tr>
@@ -160,14 +175,26 @@ const ORDERS: { key: ToolOrder; label: string }[] = [
         </tbody>
       </table>
     </div>
+    </div>
   </div>
   <div class="flex flex-col gap-6">
-    <BarListCard label="Climbers" :rows="climberRows" :caption="climbersCaption" color="#20b2c8" />
+    <div v-if="toolsRun" class="card flex items-center gap-4">
+      <div class="shrink-0">
+        <div class="text-sm text-galaxy-muted">Tools run</div>
+        <div class="text-2xl font-bold tabular-nums">{{ integer(toolsRun.average) }}</div>
+        <div class="text-xs text-galaxy-muted" title="Toolshed tools, versions combined; user-defined and other local tools are not counted">
+          Toolshed tools per month, avg
+        </div>
+      </div>
+      <Sparkline :months="toolsRun.months" :values="toolsRun.values" color="#20b2c8" class="min-w-0 flex-1" />
+    </div>
+    <BarListCard label="Climbers" :rows="climberRows" :caption="climbersCaption" color="#20b2c8" dense />
     <BarListCard
       label="Most core-hours per job"
       :rows="heavyRows"
       :caption="`allocated core-hours per job, among the tools listed by ${order === 'jobs' ? 'jobs' : 'core-hours'}`"
       color="#f4761f"
+      dense
       class="flex-1"
     />
   </div>

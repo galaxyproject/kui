@@ -19,8 +19,10 @@ const props = withDefaults(
     caption?: string;
     changeLabel?: string;
     color?: string;
+    /** Tighter spacing, for a card sharing a column with others. */
+    dense?: boolean;
   }>(),
-  { caption: '', changeLabel: '', color: '#5ba85f' },
+  { caption: '', changeLabel: '', color: '#5ba85f', dense: false },
 );
 
 const largest = computed(() => Math.max(...props.rows.map((row) => row.value), 0));
@@ -30,12 +32,12 @@ const width = (value: number) => (largest.value > 0 ? `${(value / largest.value)
 </script>
 
 <template>
-  <div class="card flex flex-col gap-3">
+  <div :class="['card flex flex-col', dense ? 'gap-2' : 'gap-3']">
     <div class="flex items-baseline justify-between gap-3">
       <div class="text-sm text-galaxy-muted">{{ label }}</div>
       <div v-if="changeLabel" class="text-xs text-galaxy-muted">{{ changeLabel }}</div>
     </div>
-    <ul class="flex flex-col gap-2">
+    <ul :class="['flex flex-col', dense ? 'gap-1' : 'gap-2']">
       <li
         v-for="row in rows"
         :key="row.label"
