@@ -45,12 +45,14 @@ query-byte cap and central batch size. `GXRDB_CONFIG` selects another file.
 The pilot supports `usegalaxy-org`; other sites are not provisioned.
 
 The site needs gxadmin with the job-observation commands, psql, Python 3.11+,
-and gcloud/bq. Upstream gxadmin `main` (from 2026-11-23) has the bounds lookup
-and the jobs/metrics export; the other components (users, activity, state
-history, failure evidence, dataset links and features, storage) are in
-gxadmin PR #198, which org runs as a pinned build. No gxadmin release includes
-them yet. Keep `collector/` and `schemas/gxrdb/export-v1.json` in their
-repository layout. Copy `collector/gxrdb.conf.sample.json` to a private config
+and gcloud/bq. Upstream gxadmin `main` has every component the collector
+exports: the bounds lookup and jobs/metrics (since 2026-11-23) and users,
+activity, state history, failure evidence, dataset links and features, and
+storage (since 2026-12-15, gxadmin PR #198). No gxadmin release includes them
+yet, so sites run a pinned build of upstream `main`. Since 2026-12-16 org runs
+a build of gxadmin PR #199, which adds jobs schema version 2 to that `main`.
+Keep `collector/` and `schemas/gxrdb/export-v1.json` in their repository
+layout. Copy `collector/gxrdb.conf.sample.json` to a private config
 and set an absolute private state directory. No credentials belong in that file.
 The collector uses the normal authenticated `bq` CLI.
 
@@ -87,6 +89,15 @@ one-time `reexport` queue (32 bundles and 50 minutes per run) walks the
 collected range again with the new set, once the backfill has finished. Its
 progress travels in the bundle lineage like the other queues. When it reaches
 the end, the new set is recorded as collected and the queue stops.
+
+The same queue refreshes job columns. The collector records the jobs schema
+version its collected range has (`jobsSchemaCollected`). When the site's
+gxadmin reports a newer jobs version than that (checked with
+`job-observation-capabilities` while it is older than the collector's), the
+queue re-exports only `jobs` and `numeric_metrics` over the collected range.
+Other components keep their earlier observations and stay recorded as
+collected. A site that starts on a current gxadmin records the current version
+and never needs the refresh; one whose gxadmin stays older never starts it.
 
 With all seven job components, a 50,000-ID bundle on usegalaxy.org is about 510
 MB of uncompressed JSON Lines and its two dataset-feature statements take about

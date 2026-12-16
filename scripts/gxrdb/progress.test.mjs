@@ -27,9 +27,19 @@ test('users and activity progress follow their own accepted ranges',()=>{
 });
 test('a finished re-export counts its components as collected',()=>{
  const reexport={reexportStart:'10',reexportEnd:'20',reexportComponents:['jobs','numeric_metrics','job_states']};
- const rows=[{collection:{...context,...reexport,queue:'reexport'},selection:{lowExclusive:'10',highInclusive:'15'}}];
+ const requestedComponents=reexport.reexportComponents;
+ const rows=[{collection:{...context,...reexport,queue:'reexport'},requestedComponents,selection:{lowExclusive:'10',highInclusive:'15'}}];
  assert.deepEqual(collectionProgress(rows).components,['jobs','numeric_metrics']);
- rows.push({collection:{...context,...reexport,queue:'reexport'},selection:{lowExclusive:'15',highInclusive:'20'}});
+ rows.push({collection:{...context,...reexport,queue:'reexport'},requestedComponents,selection:{lowExclusive:'15',highInclusive:'20'}});
  assert.deepEqual(collectionProgress(rows).components,reexport.reexportComponents);
+});
+test('a jobs-column refresh keeps the collected components and does not finish a later re-export',()=>{
+ const collected=['jobs','numeric_metrics','job_states'];
+ const refresh={componentsCollected:collected,reexportStart:'10',reexportEnd:'20',reexportComponents:['jobs','numeric_metrics'],reexportJobsSchema:2};
+ const rows=[{collection:{...context,...refresh,queue:'reexport'},requestedComponents:['jobs','numeric_metrics'],selection:{lowExclusive:'10',highInclusive:'20'}}];
+ assert.deepEqual(collectionProgress(rows).components,collected);
+ const growth={componentsCollected:collected,reexportStart:'10',reexportEnd:'20',reexportComponents:[...collected,'failure_evidence']};
+ rows.push({collection:{...context,...growth,queue:'storage'},requestedComponents:['storage'],selection:{}});
+ assert.deepEqual(collectionProgress(rows).components,collected);
 });
 test('manual corrections do not invent automatic collection coverage',()=>assert.equal(collectionProgress([{selection:{}}]),null));

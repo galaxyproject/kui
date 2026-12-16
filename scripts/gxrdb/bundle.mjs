@@ -18,6 +18,14 @@ export const ENTITIES = {
   storage: { required: ['storage'], optional: [] },
 };
 const ROW_LIMITS = { jobs: 50000, users: 50000, storage: 1 };
+// A component's wire columns at a schema version. Bundles packaged before a
+// version added columns still validate, and their rows load with those
+// columns null.
+export function wireFields(name, version) {
+  const component = contract.components[name];
+  if (!Number.isInteger(version) || version < 1 || version > (component.schemaVersion ?? 1)) return null;
+  return component.fields.filter(f => (f.since ?? 1) <= version);
+}
 export const sha256 = raw => createHash('sha256').update(raw).digest('hex');
 export class BundleError extends Error { constructor(code) { super(code); this.name = 'BundleError'; } }
 export function check(condition, code) { if (!condition) throw new BundleError(code); }
@@ -56,7 +64,9 @@ export function validateBundle(raw, transportRaw, c, envelope) {
   let parts = 0, bytes = 0;
   for (const component of m.components) {
     check(component.status === 'complete' && component.parts.length <= 100, 'unsupported_component');
-    const columns = [...contract.envelope, ...contract.components[component.name].fields].map(f => f.name);
+    const fields = wireFields(component.name, component.schemaVersion);
+    check(fields, 'capability_columns');
+    const columns = [...contract.envelope, ...fields].map(f => f.name);
     check(cap.components?.[component.name]?.schemaVersion === component.schemaVersion && cap.components?.[component.name]?.status === 'supported' && JSON.stringify(cap.components[component.name].columns) === JSON.stringify(columns), 'capability_columns');
     check(component.rows <= (ROW_LIMITS[component.name] ?? 5000000), 'row_budget');
     check(component.name !== 'storage' || component.rows === 1, 'row_budget');
@@ -87,7 +97,8 @@ export async function verifyLoadJobs(bundle, c, jobClient) {
     check(job.jobReference.projectId === c.projectId && job.jobReference.jobId === receipt.jobId && job.jobReference.location.toUpperCase() === c.location.toUpperCase(), 'load_identity');
     check(load?.destinationTable?.projectId === c.projectId && load.destinationTable.datasetId === c.intakeDataset && load.destinationTable.tableId === component.name, 'load_destination');
     check(load.sourceFormat === 'NEWLINE_DELIMITED_JSON' && (load.writeDisposition ?? 'WRITE_APPEND') === 'WRITE_APPEND' && !load.autodetect && !load.ignoreUnknownValues && !load.allowJaggedRows && Number(load.maxBadRecords ?? 0) === 0, 'load_options');
-    check(sameSchema(load.schema?.fields ?? [], definitions.tables[`intake.${component.name}`].schema.fields), 'load_schema');
+    const loaded = new Set([...contract.envelope, ...wireFields(component.name, component.schemaVersion)].map(f => f.name));
+    check(sameSchema(load.schema?.fields ?? [], definitions.tables[`intake.${component.name}`].schema.fields.filter(f => loaded.has(f.name))), 'load_schema');
     check(BigInt(job.statistics?.load?.inputFiles ?? '-1') === 1n && !load.sourceUris?.length, 'load_input_file');
     check(BigInt(job.statistics?.load?.outputRows ?? '-1') === BigInt(part.rows) && BigInt(job.statistics?.load?.badRecords ?? '0') === 0n, 'load_row_count');
   }

@@ -31,7 +31,7 @@ def fixture(source, empty=False):
         'numeric_metrics': ['9223372036854775807', '195', 'cgroup', 'cpuacct.usage', '9007199254740993.1234567'],
     }
     for name, payload in payloads.items():
-        columns = [f['name'] for f in SCHEMAS[name]][5:]
+        columns = g.source_fields(name, 1)
         cap['components'][name] = {'schemaVersion': 1, 'status': 'supported', 'columns': columns}
         with (source/(name+'.csv')).open('w', newline='') as out:
             writer = csv.writer(out, lineterminator='\n')
@@ -68,9 +68,43 @@ class Packaging(unittest.TestCase):
                 fields = [f['name'] for f in SCHEMAS[component['name']]][5:]
                 expected = {k: v if v != '' else None for k, v in zip(fields, payloads[component['name']])}
                 if component['name'] == 'jobs':
-                    expected['imported'] = False
+                    expected.update(imported=False, dynamic_tool_id=None, dynamic_tool_format=None, dynamic_tool_status='not_exported')
+                    self.assertEqual((component['schemaVersion'], cap['components']['jobs']['schemaVersion']), (2, 2))
                 self.assertEqual({k:rows[0][k] for k in fields}, expected)
             self.assertTrue((root/'source/metadata.json').exists())
+
+    def test_dynamic_tool_columns_from_a_current_gxadmin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            request, payloads = fixture(root/'source')
+            metadata = json.loads((root/'source/metadata.json').read_text())
+            metadata['capabilities']['components']['jobs'] = {'schemaVersion': 2, 'status': 'supported', 'columns': g.source_fields('jobs', 2)}
+            g.atomic(root/'source/metadata.json', metadata)
+            with (root/'source/jobs.csv').open('w', newline='') as out:
+                writer = csv.writer(out, lineterminator='\n')
+                writer.writerows([g.source_fields('jobs', 2), payloads['jobs']+['12', 'GalaxyUserTool']])
+            g.package_source(root/'source', root/'bundle', request, SCHEMAS)
+            m = json.loads((root/'bundle/manifest.json').read_text())
+            with gzip.open(root/'bundle'/m['components'][0]['parts'][0]['file'], 'rt') as inp:
+                row = json.loads(inp.readline())
+            self.assertEqual((row['dynamic_tool_id'], row['dynamic_tool_format'], row['dynamic_tool_status']), ('12', 'GalaxyUserTool', 'observed'))
+            metadata['capabilities']['components']['jobs']['schemaVersion'] = 3
+            g.atomic(root/'source/metadata.json', metadata)
+            with self.assertRaisesRegex(ValueError, 'source_columns_mismatch'):
+                g.package_source(root/'source', root/'other', request, SCHEMAS)
+
+    def test_a_refresh_does_not_package_an_older_gxadmin_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            request, _ = fixture(root/'source')
+            request['collection'] = {'queue': 'reexport', 'reexportJobsSchema': 2}
+            with self.assertRaisesRegex(ValueError, 'source_jobs_schema_older_than_reexport'):
+                g.package_source(root/'source', root/'bundle', request, SCHEMAS)
+
+    def test_a_spooled_bundle_loads_with_its_own_version_columns(self):
+        names = [f['name'] for f in g.wire_schema(SCHEMAS['jobs'], 'jobs', 1)]
+        self.assertEqual(names, [f['name'] for f in SCHEMAS['jobs']][:5] + g.source_fields('jobs', 1))
+        self.assertEqual(g.wire_schema(SCHEMAS['jobs'], 'jobs', 2), SCHEMAS['jobs'])
 
     def test_empty_snapshots_remain_complete(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -142,7 +176,7 @@ def family_fixture(source, selection, rows, floor=None):
     cap = {'formatVersion': 1, 'galaxyRelease': '26.2', 'postgresqlVersion': '17.2', 'gxadminVersion': 'branch',
            'exporterBuild': 'fixture-build', 'timestampInterpretation': 'UTC', 'components': {}}
     for name, payload in rows.items():
-        columns = [f['name'] for f in SCHEMAS[name]][5:]
+        columns = g.source_fields(name, 1)
         cap['components'][name] = {'schemaVersion': 1, 'status': 'supported', 'columns': columns}
         with (source/(name+'.csv')).open('w', newline='') as out:
             writer = csv.writer(out, lineterminator='\n')

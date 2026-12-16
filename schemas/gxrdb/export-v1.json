@@ -36,6 +36,7 @@
       "key": [
         "job_id"
       ],
+      "schemaVersion": 2,
       "fields": [
         {
           "name": "job_id",
@@ -106,6 +107,25 @@
           "name": "imported",
           "type": "boolean",
           "nullable": true
+        },
+        {
+          "name": "dynamic_tool_id",
+          "type": "int64",
+          "nullable": true,
+          "since": 2
+        },
+        {
+          "name": "dynamic_tool_format",
+          "type": "string",
+          "nullable": true,
+          "since": 2
+        },
+        {
+          "name": "dynamic_tool_status",
+          "type": "string",
+          "nullable": true,
+          "since": 2,
+          "derived": true
         }
       ]
     },
@@ -869,6 +889,10 @@
       "unsupported_type",
       "invalid_encoding",
       "unsupported_encoding"
+    ],
+    "dynamic_tool_status": [
+      "observed",
+      "not_exported"
     ]
   },
   "jobStates": {

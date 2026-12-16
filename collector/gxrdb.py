@@ -107,6 +107,22 @@ def settled(row, observed_at, states):
     return age >= timedelta(days=states['staleSettleDays'])
 
 
+def source_fields(name, version):
+    """The columns gxadmin exports for a component at a schema version, or
+    None when the contract does not know that version."""
+    component = contract()['components'][name]
+    if not 1 <= version <= component.get('schemaVersion', 1):
+        return None
+    return [f['name'] for f in component['fields'] if not f.get('derived') and f.get('since', 1) <= version]
+
+
+def wire_schema(schema, name, version):
+    """A component's load schema at the version its bundle was packaged with,
+    so a bundle spooled by an older collector loads as it was written."""
+    fields = {f['name'] for f in contract()['components'][name]['fields'] if f.get('since', 1) <= version}
+    return schema[:5] + [f for f in schema[5:] if f['name'] in fields]
+
+
 def table_schemas():
     contract_definition = contract()
     types = {'uuid':'STRING', 'string':'STRING', 'int64':'INTEGER', 'utc_timestamp':'TIMESTAMP', 'utc_date':'DATE',
@@ -223,11 +239,22 @@ def package_source(source, output, request, schemas):
             raise ValueError('source_components_mismatch')
         for name in requested:
             columns = [f['name'] for f in schemas[name]]
-            fields = columns[5:]
             declared = cap['components'].get(name, {})
-            if declared.get('schemaVersion') != 1 or declared.get('status') != 'supported' or declared.get('columns') != fields:
+            version = declared.get('schemaVersion')
+            fields = source_fields(name, version) if type(version) is int else None
+            if fields is None or declared.get('status') != 'supported' or declared.get('columns') != fields:
                 raise ValueError('source_columns_mismatch')
-            wire_cap['components'][name] = {**declared, 'columns': columns}
+            # Every bundle carries the contract's current columns; those an
+            # older gxadmin does not export stay null, and the jobs status
+            # field says which case a row is.
+            wire_version = contract()['components'][name].get('schemaVersion', 1)
+            wire_cap['components'][name] = {**declared, 'schemaVersion': wire_version, 'columns': columns}
+            derived = {'dynamic_tool_status': 'observed' if version >= 2 else 'not_exported'} if name == 'jobs' else {}
+            # A re-export that refreshes the jobs columns must not finish on an older gxadmin.
+            collection = request.get('collection', {})
+            if name == 'jobs' and collection.get('queue') == 'reexport' and version < collection.get('reexportJobsSchema', 1):
+                raise ValueError('source_jobs_schema_older_than_reexport')
+            envelope_fields = columns[:5]
             path = work/(name+'-00000.jsonl.gz')
             count = 0
             input_count = 0
@@ -243,7 +270,8 @@ def package_source(source, output, request, schemas):
                             if len(row) != len(fields):
                                 raise ValueError('source_row_width_mismatch')
                             input_count += 1
-                            values = dict(zip(columns, envelope+[value if value != '' else None for value in row]))
+                            exported = dict(zip(envelope_fields+fields, envelope+[value if value != '' else None for value in row]))
+                            values = {column: exported.get(column, derived.get(column)) for column in columns}
                             if name == 'jobs':
                                 if floor and (not values['create_time'] or datetime.fromisoformat(values['create_time']) < floor):
                                     continue
@@ -269,7 +297,7 @@ def package_source(source, output, request, schemas):
             if name in ('jobs', 'users') and count > request['maxRows']:
                 raise ValueError('source_row_budget_exceeded')
             data = path.read_bytes()
-            components.append({'name': name, 'schemaVersion': 1, 'status': 'complete', 'rows': count,
+            components.append({'name': name, 'schemaVersion': wire_version, 'status': 'complete', 'rows': count,
                 'parts': [{'partIndex': 0, 'file': path.name, 'rows': count, 'compressedBytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}]})
         capbytes = canonical(wire_cap)
         (work/'capabilities.json').write_bytes(capbytes)
@@ -382,7 +410,8 @@ class Collector:
                 p = bundle/part['file']
                 if p.stat().st_size != part['compressedBytes'] or hashlib.sha256(p.read_bytes()).hexdigest() != part['sha256']:
                     raise ValueError('immutable_spool_changed')
-                parts.append(self.loaded(bundle, component['name'], part['partIndex'], p, self.schema[component['name']], source_format='NEWLINE_DELIMITED_JSON'))
+                parts.append(self.loaded(bundle, component['name'], part['partIndex'], p,
+                    wire_schema(self.schema[component['name']], component['name'], component['schemaVersion']), source_format='NEWLINE_DELIMITED_JSON'))
         submission = bundle/'submission.jsonl'
         if not submission.exists():
             row = {'bundle_id': m['bundleId'], 'server_id': m['serverId'], 'source_epoch': m['sourceEpoch'], 'observation_generation': m['observationGeneration'],

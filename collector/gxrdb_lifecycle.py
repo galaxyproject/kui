@@ -1,6 +1,7 @@
 """Monthly work planning and accepted progress."""
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
 import subprocess
 import time
 
@@ -20,6 +21,10 @@ WATERMARKS = {'discovery': 'watermark', 'backfill': 'backfillWatermark', 'reexpo
               'users': 'usersWatermark', 'activity': 'activityWatermark'}
 JOB_COMPONENTS = ('jobs', 'numeric_metrics', 'job_states', 'failure_evidence', 'job_datasets', 'dataset_features', 'dataset_numeric_features')
 REQUIRED_JOB_COMPONENTS = ('jobs', 'numeric_metrics')
+# The jobs schema version this collector sends; a range collected from an
+# older gxadmin is exported again once the source supports it.
+JOBS_SCHEMA = json.loads((Path(__file__).parent.parent/'schemas/gxrdb/export-v1.json').read_text())['components']['jobs']['schemaVersion']
+REEXPORT_KEYS = ('reexportStart', 'reexportEnd', 'reexportComponents', 'reexportJobsSchema')
 LIMITS = {'activityRangeWidth': (500000, 1000000), 'activityMaxRows': (2000000, 5000000), 'activityMaxRuntimeSeconds': (1800, 3600),
           'storageStatementTimeoutMs': (600000, 3600000), 'storageMaxRuntimeSeconds': (900, 3600)}
 
@@ -100,12 +105,16 @@ def apply_observation(state, manifest, pending_rows):
         # Delayed bundles carry an older, smaller set; the collected set only grows.
         if set(context.get('componentsCollected', [])) > set(lifecycle.get('componentsCollected', [])):
             lifecycle['componentsCollected'] = context['componentsCollected']
+        # Bundles from before the jobs schema was tracked count as version 1.
+        if context.get('jobsSchemaCollected', 1) > lifecycle.get('jobsSchemaCollected', 0):
+            lifecycle['jobsSchemaCollected'] = context.get('jobsSchemaCollected', 1)
         # Bundles submitted during a re-export carry its range; one accepted after
         # the re-export finished must not start it again.
         if 'reexportStart' in context and 'reexportStart' not in lifecycle \
-                and not set(context['reexportComponents']) <= set(lifecycle.get('componentsCollected', [])):
-            lifecycle.update(reexportStart=context['reexportStart'], reexportEnd=context['reexportEnd'],
-                             reexportWatermark=context['reexportStart'], reexportComponents=context['reexportComponents'])
+                and (not set(context['reexportComponents']) <= set(lifecycle.get('componentsCollected', []))
+                     or context.get('reexportJobsSchema', 1) > lifecycle.get('jobsSchemaCollected', 1)):
+            lifecycle.update({key: context[key] for key in REEXPORT_KEYS if key in context},
+                             reexportWatermark=context['reexportStart'])
     selection = manifest['selection']
     if selection['entity'] == 'storage':
         if context and lifecycle['cycle']['month'] == context['cycle']:
@@ -145,10 +154,28 @@ def apply_observation(state, manifest, pending_rows):
 
 def finish_reexport(lifecycle):
     if 'reexportStart' in lifecycle and int(lifecycle['reexportWatermark']) >= int(lifecycle['reexportEnd']):
-        lifecycle['componentsCollected'] = lifecycle['reexportComponents']
-        for key in ('reexportStart', 'reexportEnd', 'reexportWatermark', 'reexportComponents'):
-            del lifecycle[key]
+        # A refresh of the jobs columns re-exports fewer components than were
+        # collected; those keep their earlier observations.
+        collected = set(lifecycle.get('componentsCollected', REQUIRED_JOB_COMPONENTS)) | set(lifecycle['reexportComponents'])
+        lifecycle['componentsCollected'] = [name for name in JOB_COMPONENTS if name in collected]
+        if lifecycle.get('reexportJobsSchema', 1) > lifecycle.get('jobsSchemaCollected', 1):
+            lifecycle['jobsSchemaCollected'] = lifecycle['reexportJobsSchema']
+        for key in REEXPORT_KEYS + ('reexportWatermark',):
+            lifecycle.pop(key, None)
         lifecycle['ranges'].pop('reexport', None)
+
+
+def source_jobs_schema(c):
+    """The jobs schema version the site's gxadmin exports."""
+    result = subprocess.run([c['gxadmin'], 'galaxy', 'job-observation-capabilities'], capture_output=True, timeout=300)
+    if result.returncode:
+        raise ValueError('source_capabilities_failed: ' + result.stderr.decode('utf-8', 'replace').strip()[-500:])
+    lines = [line for line in result.stdout.decode().splitlines() if line.startswith('{')]
+    if not lines:
+        raise ValueError('source_capabilities_missing_output')
+    jobs = json.loads(lines[-1]).get('components', {}).get('jobs', {})
+    version = jobs.get('schemaVersion')
+    return version if type(version) is int and jobs.get('status') == 'supported' else 1
 
 
 def same_time(a, b):
@@ -208,8 +235,9 @@ class Monthly:
             context.update(activityStart=lifecycle['activityStart'], activityEnd=lifecycle['activityEnd'],
                            activityFloor=self.policy['activityFloor'])
         context['componentsCollected'] = lifecycle.get('componentsCollected', list(REQUIRED_JOB_COMPONENTS))
+        context['jobsSchemaCollected'] = lifecycle.get('jobsSchemaCollected', 1)
         if 'reexportStart' in lifecycle:
-            context.update({key: lifecycle[key] for key in ('reexportStart', 'reexportEnd', 'reexportComponents')})
+            context.update({key: lifecycle[key] for key in REEXPORT_KEYS if key in lifecycle})
         return context
 
     def selection_options(self, selection):
@@ -302,6 +330,7 @@ class Monthly:
                 'cutoff': bounds['createdBefore'], 'target': high, 'discoveryBase': high,
                 'backfillStart': str(start), 'backfillEnd': high})
             c.state['lifecycle']['componentsCollected'] = self.policy['jobComponents']
+            c.state['lifecycle']['jobsSchemaCollected'] = min(source_jobs_schema(c.c), JOBS_SCHEMA)
             c.save()
         lifecycle = c.state['lifecycle']
         current = lifecycle['cycle']
@@ -325,9 +354,21 @@ class Monthly:
             c.save()
         collected = lifecycle.setdefault('componentsCollected', list(REQUIRED_JOB_COMPONENTS))
         backfilled = int(lifecycle['backfillWatermark']) >= int(lifecycle['backfillEnd'])
-        if 'reexportStart' not in lifecycle and backfilled and not set(self.policy['jobComponents']) <= set(collected):
-            lifecycle.update(reexportStart=lifecycle['backfillStart'], reexportEnd=lifecycle['watermark'],
-                             reexportWatermark=lifecycle['backfillStart'], reexportComponents=self.policy['jobComponents'])
+        if 'reexportStart' not in lifecycle and backfilled:
+            growing = not set(self.policy['jobComponents']) <= set(collected)
+            schema = lifecycle.setdefault('jobsSchemaCollected', 1)
+            source = min(source_jobs_schema(c.c), JOBS_SCHEMA) if growing or schema < JOBS_SCHEMA else schema
+            # New columns alone need only the jobs and their metrics again.
+            if growing or source > schema:
+                # Discovery bundles awaiting acceptance, or accepted above a gap,
+                # were exported the old way too.
+                end = max([int(lifecycle['watermark'])] + [int(r['selection']['highInclusive']) for r in self.requests('discovery')]
+                          + [high for _, high in lifecycle['ranges'].get('discovery', [])])
+                lifecycle.update(reexportStart=lifecycle['backfillStart'], reexportEnd=str(end),
+                                 reexportWatermark=lifecycle['backfillStart'],
+                                 reexportComponents=self.policy['jobComponents'] if growing else list(REQUIRED_JOB_COMPONENTS),
+                                 reexportJobsSchema=max(source, schema))
+                finish_reexport(lifecycle)
             c.save()
         # The generation lookup reads every intake table, so it is charged to
         # the run's budget rather than to whichever queue submits first.
@@ -386,6 +427,7 @@ class Monthly:
                 'discoveryTarget': lifecycle['cycle']['high'],
                 'backfillWatermark': lifecycle['backfillWatermark'], 'backfillEnd': lifecycle['backfillEnd'],
                 'componentsCollected': lifecycle.get('componentsCollected'),
+                'jobsSchemaCollected': lifecycle.get('jobsSchemaCollected', 1),
                 'reexportWatermark': lifecycle.get('reexportWatermark'), 'reexportEnd': lifecycle.get('reexportEnd'),
                 'usersWatermark': lifecycle.get('usersWatermark', '0'), 'usersTarget': lifecycle['cycle'].get('usersHigh'),
                 'activityWatermark': lifecycle.get('activityWatermark'), 'activityEnd': lifecycle.get('activityEnd'),

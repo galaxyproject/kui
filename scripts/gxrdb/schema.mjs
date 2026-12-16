@@ -58,8 +58,14 @@ export function definitions(contract) {
     field('bundle_id', 'STRING', true), field('server_id', 'STRING', true), field('source_epoch', 'STRING', true),
     field('revision_id', 'STRING', true), field('applied_at', 'TIMESTAMP', true),
   ] }, timePartitioning: { type: 'DAY', field: 'applied_at' } };
+  // BigQuery appends added columns, so job fields from later schema versions
+  // follow the fact columns.
+  const jobFields = since => out.tables['intake.jobs'].schema.fields.filter(f => {
+    const source = contract.components.jobs.fields.find(x => x.name === f.name);
+    return since(source?.since ?? 1);
+  });
   out.tables['central.fact_jobs'] = { schema: { fields: [
-    ...out.tables['intake.jobs'].schema.fields,
+    ...jobFields(version => version === 1),
     field('content_bundle_id', 'STRING', true), field('observed_at', 'TIMESTAMP', true),
     field('created_month', 'DATE'), field('is_present', 'BOOLEAN', true), field('is_terminal', 'BOOLEAN', true),
     field('compute_eligibility', 'STRING', true), field('runtime_seconds', 'BIGNUMERIC'),
@@ -69,6 +75,7 @@ export function definitions(contract) {
     field('cpu_trust_status', 'STRING', true), field('memory_trust_status', 'STRING', true), field('oom_trust_status', 'STRING', true),
     field('cgroup_version', 'STRING', true), field('revision_id', 'STRING', true),
     field('cpu_metric_present', 'BOOLEAN'), field('memory_metric_present', 'BOOLEAN'), field('oom_metric_present', 'BOOLEAN'),
+    ...jobFields(version => version > 1),
   ] }, timePartitioning: { type: 'MONTH', field: 'created_month' }, clustering: { fields: ['server_id', 'source_epoch', 'job_id'] }, requirePartitionFilter: true };
   out.tables['central.monthly_compute'] = { schema: { fields: [
     field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('created_month', 'DATE', true),

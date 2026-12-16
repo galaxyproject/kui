@@ -261,7 +261,10 @@
             ]
           },
           "schemaVersion": {
-            "const": 1
+            "enum": [
+              1,
+              2
+            ]
           },
           "status": {
             "enum": [
@@ -426,6 +429,14 @@
         "reexportEnd": {
           "type": "string",
           "format": "int64"
+        },
+        "jobsSchemaCollected": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reexportJobsSchema": {
+          "type": "integer",
+          "minimum": 1
         },
         "componentsCollected": {
           "type": "array",

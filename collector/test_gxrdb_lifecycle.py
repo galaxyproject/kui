@@ -21,6 +21,7 @@ class Source:
         self.jobs = {}
         self.users = {}
         self.requests = []
+        self.jobs_schema = 1
 
     def popen(self, args, **kwargs):
         request = json.loads(Path(args[-2]).read_text())
@@ -43,8 +44,9 @@ class Source:
                     {'metric_id':str(int(identity)*2),'job_id':identity,'plugin':'core','metric_name':'runtime_seconds','metric_value_raw':'3600'},
                     {'metric_id':str(int(identity)*2+1),'job_id':identity,'plugin':'core','metric_name':'galaxy_slots','metric_value_raw':'2'}])
         for name,data in rows.items():
-            fields = [f['name'] for f in schemas[name]][5:]
-            components[name] = {'columns':fields,'schemaVersion':1,'status':'supported'}
+            version = self.jobs_schema if name == 'jobs' else 1
+            fields = g.source_fields(name, version)
+            components[name] = {'columns':fields,'schemaVersion':version,'status':'supported'}
             with (output/(name+'.csv')).open('w',newline='') as f:
                 writer = csv.DictWriter(f,fields,lineterminator='\n');writer.writeheader();writer.writerows(data)
         cap = {'formatVersion':1,'galaxyRelease':'26.2','postgresqlVersion':'17.2','gxadminVersion':'test','exporterBuild':'test',
@@ -73,7 +75,7 @@ class Source:
                     key = (j['user_id'], j['create_time'][:10])
                     totals[key] = totals.get(key,0)+1
             name, data = 'user_activity', [{'user_id':u,'activity_date':d,'imported':'f','job_count':str(n)} for (u,d),n in sorted(totals.items())]
-        fields = [f['name'] for f in g.table_schemas()[name]][5:]
+        fields = g.source_fields(name, 1)
         with (output/(name+'.csv')).open('w',newline='') as f:
             writer = csv.DictWriter(f,fields,lineterminator='\n');writer.writeheader();writer.writerows(data)
         cap = {'formatVersion':1,'galaxyRelease':'26.2','postgresqlVersion':'17.2','gxadminVersion':'test','exporterBuild':'test',
@@ -146,10 +148,11 @@ class LifecycleCase(unittest.TestCase):
             '3':{'create_time':'2026-02-01T00:00:00Z','state_raw':'paused','update_time':'2026-10-15T00:00:00Z'},
             '4':{'create_time':'2026-02-02T00:00:00Z','state_raw':'running','update_time':'2026-10-30T00:00:00Z'}}
         self.patch=patch.object(g.subprocess,'Popen',side_effect=self.source.popen);self.patch.start()
+        self.capabilities=patch.object(lifecycle,'source_jobs_schema',side_effect=lambda c:self.source.jobs_schema);self.capabilities.start()
 
     def tearDown(self):
         if self.c:self.c.lock.close()
-        self.patch.stop();self.tmp.cleanup()
+        self.patch.stop();self.capabilities.stop();self.tmp.cleanup()
 
     def restart(self):
         if self.c:self.c.lock.close()
@@ -403,6 +406,56 @@ class Reexport(LifecycleCase):
         self.source.requests.clear()
         self.run_cycle()
         self.assertEqual([r for r in self.source.requests if r['selection']['mode']=='id_range'],[])
+
+    def test_a_newer_gxadmin_refreshes_only_the_jobs_columns_once(self):
+        self.config['monthly']['backfill']['bundles']=8
+        self.config['monthly']['jobComponents']=['jobs','numeric_metrics','job_states']
+        self.run_cycle();self.accept_and_run()
+        lifecycle=self.c.state['lifecycle']
+        self.assertEqual((lifecycle['backfillWatermark'],lifecycle['jobsSchemaCollected']),('4',1))
+        self.assertNotIn('reexportStart',lifecycle)
+        self.source.jobs_schema=2
+        self.source.requests.clear()
+        self.run_cycle()
+        reexports=[r for r in self.source.requests if r['selection']['mode']=='id_range']
+        self.assertEqual([(r['selection']['lowExclusive'],r['selection']['highInclusive'],r['components']) for r in reexports],
+            [('0','2',['jobs','numeric_metrics']),('2','4',['jobs','numeric_metrics'])])
+        (self.root/'state.json').unlink()
+        self.api.accept(high='2')
+        self.restart();Monthly(self.c).restore()
+        restored=self.c.state['lifecycle']
+        self.assertEqual((restored['reexportWatermark'],restored['reexportJobsSchema'],restored['jobsSchemaCollected']),('2',2,1))
+        self.accept_and_run();self.accept_and_run()
+        lifecycle=self.c.state['lifecycle']
+        self.assertEqual((lifecycle['componentsCollected'],lifecycle['jobsSchemaCollected']),(['jobs','numeric_metrics','job_states'],2))
+        self.assertNotIn('reexportStart',lifecycle)
+        jobs=[j for name,rows in self.api.parts.items() if '_jobs_' in name for j in rows]
+        self.assertEqual({j['dynamic_tool_status'] for j in jobs},{'observed','not_exported'})
+        self.source.requests.clear()
+        self.run_cycle()
+        self.assertEqual([r for r in self.source.requests if r['selection']['mode']=='id_range'],[])
+
+    def test_a_site_starting_on_a_current_gxadmin_needs_no_refresh(self):
+        self.config['monthly']['backfill']['bundles']=8
+        self.source.jobs_schema=2
+        self.run_cycle();self.accept_and_run()
+        self.source.requests.clear()
+        self.accept_and_run()
+        lifecycle=self.c.state['lifecycle']
+        self.assertEqual((lifecycle['backfillWatermark'],lifecycle['jobsSchemaCollected']),('4',2))
+        self.assertNotIn('reexportStart',lifecycle)
+        self.assertEqual([r for r in self.source.requests if r['selection']['mode']=='id_range'],[])
+
+    def test_an_empty_collected_range_upgrades_without_a_refresh(self):
+        self.source.now='2026-11-01T01:30:00Z'
+        bounds={'createdBefore':'2026-11-01T00:00:00Z','maxId':'4','floorId':None,'floor':'2026-01-01T00:00:00Z'}
+        self.restart().run(bounds,datetime.fromisoformat(self.source.now))
+        self.assertEqual(self.c.state['lifecycle']['backfillStart'],'4')
+        self.source.jobs_schema=2
+        self.restart().run(bounds,datetime.fromisoformat(self.source.now))
+        lifecycle=self.c.state['lifecycle']
+        self.assertEqual(lifecycle['jobsSchemaCollected'],2)
+        self.assertNotIn('reexportStart',lifecycle)
 
     def test_a_late_bundle_does_not_restart_a_finished_reexport(self):
         context={'cycle':'2026-11','cutoff':'c','target':'4','floor':'f','discoveryBase':'4','backfillStart':'0','backfillEnd':'4',

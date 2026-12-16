@@ -9,11 +9,13 @@ function through(start, ranges) {
   return value.toString();
 }
 // The bundle that finishes a re-export still carries the old component list;
-// the collector records the new one only on its next run.
+// the collector records the new one only on its next run. A re-export that
+// refreshes only the jobs columns adds nothing to the list.
 function collectedComponents(context,reexported) {
   const collected=context.componentsCollected??['jobs','numeric_metrics'];
   if (!context.reexportStart||!context.reexportEnd) return collected;
-  return BigInt(through(context.reexportStart,reexported))>=BigInt(context.reexportEnd)?context.reexportComponents:collected;
+  if (BigInt(through(context.reexportStart,reexported))<BigInt(context.reexportEnd)) return collected;
+  return [...collected,...context.reexportComponents.filter(name=>!collected.includes(name))];
 }
 export function collectionProgress(manifests) {
   const rows=manifests.filter(m=>m.collection);
@@ -31,7 +33,11 @@ export function collectionProgress(manifests) {
     discovery:{through:discovery,target:context.target},backfill:{through:backfill,target:context.backfillEnd},
     users:family(context.usersTarget&&'0',context.usersTarget,'users'),
     activity:activity&&{...activity,floor:newest('activityFloor')??null},
-    components:collectedComponents(context,selections('reexport')),
+    // Only re-export bundles that carried every component of the current
+    // re-export count toward it; an earlier, narrower one covers the range too.
+    components:collectedComponents(context,rows.filter(m=>m.collection.queue==='reexport'
+      &&(context.reexportComponents??[]).every(name=>(m.requestedComponents??[]).includes(name)))
+      .map(m=>[m.selection.lowExclusive,m.selection.highInclusive])),
     collected:BigInt(discovery)>=BigInt(context.target)&&BigInt(backfill)>=BigInt(context.backfillEnd)};
 }
 export async function readProgress(c,budget) {

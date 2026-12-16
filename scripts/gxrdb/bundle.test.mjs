@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { config, serviceAccount } from './lib.mjs';
-import { sha256, contract, definitions, validateBundle, verifyLoadJobs, exactInt } from './bundle.mjs';
+import { sha256, contract, definitions, validateBundle, verifyLoadJobs, exactInt, wireFields } from './bundle.mjs';
 import { acceptanceSQL } from './receiver.mjs';
 import { rebuildSQL } from './facts.mjs';
 const c=await config();
 function example(selection={entity:'jobs',mode:'id_list',ids:['9007199254740993','9223372036854775807']},names=['jobs','numeric_metrics']) {
-  const cap={contractVersion:'1.0.0',galaxyRelease:'26.2',postgresqlVersion:'17.2',exporterBuild:'unit-build',timestampInterpretation:'UTC',numericMetricAllowList:contract.numericMetricAllowList.map(p=>[p.plugin,p.metricName]),textMetrics:[],components:Object.fromEntries(names.map(n=>[n,{schemaVersion:1,status:'supported',columns:[...contract.envelope,...contract.components[n].fields].map(f=>f.name)}]))};
+  const cap={contractVersion:'1.0.0',galaxyRelease:'26.2',postgresqlVersion:'17.2',exporterBuild:'unit-build',timestampInterpretation:'UTC',numericMetricAllowList:contract.numericMetricAllowList.map(p=>[p.plugin,p.metricName]),textMetrics:[],components:Object.fromEntries(names.map(n=>[n,{schemaVersion:contract.components[n].schemaVersion??1,status:'supported',columns:[...contract.envelope,...contract.components[n].fields].map(f=>f.name)}]))};
   const capabilitiesJson=JSON.stringify(cap);
   const m={contractVersion:'1.0.0',bundleId:'123e4567-e89b-42d3-a456-426614174000',serverId:c.serverId,sourceEpoch:c.sourceEpoch,observationGeneration:'9007199254740993',observedAt:'2026-11-05T00:00:00.000000Z',
     selection,source:{galaxyRelease:'26.2',postgresqlVersion:'17.2',exporterBuild:'unit-build',gxadminVersion:'24',snapshotId:'1:2:',timestampInterpretation:'UTC',capabilitiesSha256:sha256(capabilitiesJson)},requestedComponents:names,
-    components:names.map(name=>({name,schemaVersion:1,status:'complete',rows:0,parts:[{partIndex:0,file:`${name}-00000.jsonl.gz`,rows:0,compressedBytes:100,sha256:'ab'.repeat(32)}]}))};
+    components:names.map(name=>({name,schemaVersion:contract.components[name].schemaVersion??1,status:'complete',rows:0,parts:[{partIndex:0,file:`${name}-00000.jsonl.gz`,rows:0,compressedBytes:100,sha256:'ab'.repeat(32)}]}))};
   const t={capabilitiesJson,parts:m.components.map(x=>({component:x.name,partIndex:0,jobId:`gxrdb_${m.bundleId.replaceAll('-','')}_${x.name}_0_a0_h${'ab'.repeat(32)}`,attempt:0,sha256:'ab'.repeat(32)}))};
   return{m,t};
 }
@@ -176,4 +176,21 @@ test('job outcomes need state history and evidence collected, and new users need
   assert.match(sql,/compute_eligibility='eligible' AND state_raw NOT IN \('deleted','deleting'\)/);
   assert.match(sql,/COUNTIF\(failed AND tool_error\),COUNTIF\(failed AND ran AND NOT tool_error\),\s+COUNTIF\(failed AND NOT ran\),IF\(@users_complete,COUNTIF\(new_user\),NULL\)/);
   assert.match(sql,/IF\(@outcomes_collected AND created_month<DATE_TRUNC/);
+});
+
+test('jobs bundles packaged before the dynamic tool columns still validate and load',async()=>{
+  const legacy=example();
+  const columns=[...contract.envelope,...wireFields('jobs',1)].map(f=>f.name);
+  assert.ok(!columns.includes('dynamic_tool_id')&&columns.includes('imported'));
+  const cap=JSON.parse(legacy.t.capabilitiesJson);cap.components.jobs={schemaVersion:1,status:'supported',columns};
+  legacy.t.capabilitiesJson=JSON.stringify(cap);legacy.m.source.capabilitiesSha256=sha256(legacy.t.capabilitiesJson);
+  legacy.m.components[0].schemaVersion=1;
+  const b=validate(legacy);
+  const loads=metadata(b);
+  loads[0].configuration.load.schema={fields:definitions.tables['intake.jobs'].schema.fields.filter(f=>columns.includes(f.name))};
+  await verifyLoadJobs(b,c,jobs(loads));
+  loads[0].configuration.load.schema=definitions.tables['intake.jobs'].schema;
+  await assert.rejects(verifyLoadJobs(b,c,jobs(loads)),/load_schema/);
+  const unknown=example();unknown.m.components[0].schemaVersion=3;
+  assert.throws(()=>validate(unknown));
 });

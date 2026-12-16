@@ -16,9 +16,10 @@ The gxadmin interface has three responsibilities:
 
 gxadmin implements this as `galaxy job-observation-capabilities`,
 `galaxy job-observation-bounds` and `galaxy export-job-observations`. Upstream
-`main` supports jobs and numeric metrics; gxadmin PR #198 adds users, user
+`main` supports every implemented component: jobs, numeric metrics, users, user
 activity, state history, failure evidence, dataset links, dataset features
-and storage. No release includes these commands yet. The contract also
+and storage (the last seven merged on 2026-12-15 in gxadmin PR #198). No
+release includes these commands yet. The contract also
 declares `job_collections` and `collection_elements`, which are not
 implemented. Runner backend is read from `job.job_runner_name`;
 `job.runner_name` is a different legacy field.
@@ -47,6 +48,17 @@ selections exist:
 | `users` | `users` | User IDs, at most 50,000 |
 | `job_activity` | `user_activity` | Job IDs, at most 1,000,000, read in 50,000-ID statements |
 | `storage` | `storage` | None: one whole-table observation (`"mode": "observation"`) |
+
+The `jobs` component is at schema version 2, which adds `dynamic_tool_id` and
+`dynamic_tool_format` (Galaxy's `job.dynamic_tool_id` and the linked
+`dynamic_tool.tool_format`; `GalaxyUserTool` marks a user-defined tool). Both
+are null for an ordinary tool, including on servers that do not enable
+user-defined tools. gxadmin builds before PR #199 export version 1 without
+them. The collector accepts either version and always sends version 2, with
+`dynamic_tool_status` set to `observed` or `not_exported`, so a null ID from an
+older gxadmin is not read as "not user-defined". Central processing also accepts
+version 1 bundles packaged by an older collector; their new columns load as
+null.
 
 Every job bundle carries metrics, because facts take a job's metrics from its
 newest bundle; an empty metrics component clears older values. State history
