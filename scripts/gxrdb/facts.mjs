@@ -330,7 +330,7 @@ export function rebuildSQL(c, progress = null) {
     -- User-defined tools are left out: users name them and tool names are
     -- published. Every month is rebuilt, not only the affected ones, so a
     -- change to what is left out reaches months no new bundle touches.
-    DELETE FROM ${t('monthly_tools')} WHERE ${scope()};
+    DELETE FROM ${t('monthly_tools')} WHERE ${scope()} AND created_month>='1970-01-01';
     INSERT INTO ${t('monthly_tools')}
       SELECT @server,@epoch,created_month,tool_id_raw,COUNT(*),COUNTIF(allocation_status='usable'),SUM(allocated_core_hours),@revision
       FROM ${t('fact_jobs')} WHERE ${scope()} AND created_month>='1970-01-01'

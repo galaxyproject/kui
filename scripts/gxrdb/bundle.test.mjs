@@ -106,7 +106,7 @@ test('fact rebuild replaces all affected months in one pass',()=>{
   // Copied and imported jobs did not run here, so they must not rank tools.
   assert.match(sql,/INSERT INTO `[^`]+\.monthly_tools`[^;]*is_present AND compute_eligibility='eligible'[^;]*GROUP BY created_month,tool_id_raw;/);
   // User-defined tool names are chosen by users, so they never rank, in any month.
-  assert.match(sql,/DELETE FROM `[^`]+\.monthly_tools` WHERE server_id=@server AND source_epoch=@epoch;/);
+  assert.match(sql,/DELETE FROM `[^`]+\.monthly_tools` WHERE server_id=@server AND source_epoch=@epoch AND created_month>='1970-01-01';/);
   assert.match(sql,/INSERT INTO `[^`]+\.monthly_tools`[^;]*COALESCE\(dynamic_tool_format!='GalaxyUserTool',TRUE\)[^;]*GROUP BY/);
   assert.match(sql,/FROM UNNEST\(affected_months\) month/);
 });
