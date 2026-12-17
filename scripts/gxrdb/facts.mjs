@@ -201,22 +201,30 @@ function outcomesSQL(t) {
 }
 // A user's first month depends on every earlier month, so all months are
 // rebuilt rather than only the affected ones; the columns read are few.
+// Galaxy stores every save of a user-defined tool as a new dynamic tool, so a
+// tool is counted by its owner and the ID the user gave it, not by the saved
+// copy the job ran. Reused tools ran on at least two days in the month.
 function userToolsSQL(t) {
   return `
     DELETE FROM ${t('monthly_user_tools')} WHERE ${scope()};
     INSERT INTO ${t('monthly_user_tools')} (server_id,source_epoch,created_month,job_count,observed_jobs,udt_jobs,udt_finished_jobs,
-        udt_failed_jobs,udt_users,udt_first_time_users,udt_tools,udt_core_hours,revision_id)
+        udt_failed_jobs,udt_users,udt_first_time_users,udt_tools,udt_core_hours,revision_id,udt_reused_tools)
     WITH jobs AS (
-      SELECT created_month,user_id,dynamic_tool_id,dynamic_tool_status,
+      SELECT created_month,DATE(create_time) AS created_day,user_id,tool_id_raw,dynamic_tool_status,
         COALESCE(dynamic_tool_format='GalaxyUserTool',FALSE) AS udt,
         is_terminal AND state_raw NOT IN ('deleted','deleting') AS finished,state_raw='error' AS failed,allocated_core_hours
       FROM ${t('fact_jobs')} WHERE ${scope()} AND created_month>='1970-01-01' AND is_present AND compute_eligibility='eligible'
-    ), first_use AS (SELECT user_id,MIN(created_month) AS first_month FROM jobs WHERE udt GROUP BY user_id)
+    ), first_use AS (SELECT user_id,MIN(created_month) AS first_month FROM jobs WHERE udt GROUP BY user_id),
+    reuse AS (
+      SELECT created_month,COUNTIF(days>=2) AS reused_tools FROM (
+        SELECT created_month,COUNT(DISTINCT created_day) AS days FROM jobs WHERE udt GROUP BY created_month,user_id,tool_id_raw)
+      GROUP BY created_month
+    )
     SELECT @server,@epoch,j.created_month,COUNT(*),COUNTIF(j.dynamic_tool_status='observed'),COUNTIF(j.udt),
       COUNTIF(j.udt AND j.finished),COUNTIF(j.udt AND j.finished AND j.failed),COUNT(DISTINCT IF(j.udt,j.user_id,NULL)),
-      COUNT(DISTINCT IF(j.udt AND f.first_month=j.created_month,j.user_id,NULL)),COUNT(DISTINCT IF(j.udt,j.dynamic_tool_id,NULL)),
-      IF(COUNTIF(j.udt)=0,0,SUM(IF(j.udt,j.allocated_core_hours,NULL))),@revision
-    FROM jobs j LEFT JOIN first_use f USING(user_id) GROUP BY j.created_month;`;
+      COUNT(DISTINCT IF(j.udt AND f.first_month=j.created_month,j.user_id,NULL)),COUNT(DISTINCT IF(j.udt,TO_JSON_STRING(STRUCT(j.user_id,j.tool_id_raw)),NULL)),
+      IF(COUNTIF(j.udt)=0,0,SUM(IF(j.udt,j.allocated_core_hours,NULL))),@revision,ANY_VALUE(COALESCE(r.reused_tools,0))
+    FROM jobs j LEFT JOIN first_use f USING(user_id) LEFT JOIN reuse r USING(created_month) GROUP BY j.created_month;`;
 }
 export function rebuildSQL(c, progress = null) {
   const t = id => tableName(c,c.centralDataset,id);

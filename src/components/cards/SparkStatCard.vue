@@ -12,7 +12,7 @@ const props = withDefaults(
     /** Headline value; ignored when `insets` are given. */
     value?: string;
     /** Several related figures side by side in place of the single value. */
-    insets?: { label: string; value: string }[] | null;
+    insets?: { label: string; value: string; note?: string }[] | null;
     months: string[];
     values: Series;
     caption?: string;
@@ -37,7 +37,10 @@ const valueClass = computed(() => VALUE_SIZE[props.size]);
     <div v-if="insets" class="mt-1 grid grid-cols-2 gap-2">
       <div v-for="inset in insets" :key="inset.label" class="rounded-md bg-galaxy-bg px-3 py-2">
         <div class="text-xs text-galaxy-muted">{{ inset.label }}</div>
-        <div class="text-xl font-bold tabular-nums">{{ inset.value }}</div>
+        <div class="text-xl font-bold tabular-nums">
+          {{ inset.value
+          }}<span v-if="inset.note" class="ml-1 text-sm font-normal text-galaxy-muted">({{ inset.note }})</span>
+        </div>
       </div>
     </div>
     <div v-else :class="['font-bold tabular-nums', valueClass]">{{ value }}</div>

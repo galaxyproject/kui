@@ -69,10 +69,6 @@ const hasTools = computed(() =>
 );
 
 const hasUserTools = has('udt_jobs');
-const mostInMonth = (values: (number | null)[]) => {
-  const present = values.filter((value): value is number => value !== null);
-  return present.length ? Math.max(...present) : null;
-};
 const firstUserToolMonth =
   props.snapshot.months.find((record) => valueAt(record, 'udt_first_time_users') !== null)?.month ?? null;
 const lacksUserToolValue = (key: MetricKey) =>
@@ -81,6 +77,11 @@ const userToolJobs = computed(() => series(rows.value, 'udt_jobs'));
 const userToolFailedShares = computed(() => ratioSeries(rows.value, 'udt_failed_jobs', 'udt_finished_jobs'));
 const userToolCards = computed(() => {
   const coreHours = sum(series(rows.value, 'udt_core_hours'));
+  const toolMonths = rows.value.filter(
+    (record) => valueAt(record, 'udt_tools') !== null && valueAt(record, 'udt_reused_tools') !== null,
+  );
+  const toolsRun = sum(series(toolMonths, 'udt_tools'));
+  const reusedShare = toolsRun ? ((sum(series(toolMonths, 'udt_reused_tools')) ?? 0) / toolsRun) * 100 : null;
   const coreHoursCaption = lacksUserToolValue('udt_core_hours') ? 'in range, months with data' : 'in range';
   const firstTime = lacksUserToolValue('udt_first_time_users') ? null : sum(series(rows.value, 'udt_first_time_users'));
   return [
@@ -115,9 +116,13 @@ const userToolCards = computed(() => {
       icon: Hammer,
       insets: [
         { label: 'Monthly average', value: compact(average(series(rows.value, 'udt_tools'))) },
-        { label: 'Most in a month', value: compact(mostInMonth(series(rows.value, 'udt_tools'))) },
+        {
+          label: 'Reused',
+          value: compact(average(series(rows.value, 'udt_reused_tools'))),
+          note: reusedShare === null ? undefined : percent(reusedShare),
+        },
       ],
-      caption: 'distinct tools run per month',
+      caption: 'tools per month by owner and ID; reused ran on 2+ days',
       change: averageChange('udt_tools'),
       values: series(rows.value, 'udt_tools'),
     },

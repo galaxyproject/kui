@@ -68,6 +68,7 @@ export const userToolMetricsSchema = z.object({
   udt_users: accountCount,
   udt_first_time_users: accountCount,
   udt_tools: z.number().int().nonnegative().nullable(),
+  udt_reused_tools: z.number().int().nonnegative().nullable(),
   udt_core_hours: z.number().nonnegative().nullable(),
 });
 

@@ -99,7 +99,7 @@ export function definitions(contract) {
     field('job_count', 'INTEGER', true), field('observed_jobs', 'INTEGER', true), field('udt_jobs', 'INTEGER', true),
     field('udt_finished_jobs', 'INTEGER', true), field('udt_failed_jobs', 'INTEGER', true), field('udt_users', 'INTEGER', true),
     field('udt_first_time_users', 'INTEGER', true), field('udt_tools', 'INTEGER', true), field('udt_core_hours', 'BIGNUMERIC'),
-    field('revision_id', 'STRING', true),
+    field('revision_id', 'STRING', true), field('udt_reused_tools', 'INTEGER'),
   ] }, clustering: { fields: ['server_id', 'source_epoch'] } };
   // The newest observation in each calendar month stands for that month.
   out.tables['central.monthly_storage'] = { schema: { fields: [

@@ -231,11 +231,18 @@ reports counts, as tools overlap between servers and counts cannot be added.
 `monthly_user_tools` counts, per creation month, jobs that were neither copied
 nor imported and ran a user-defined tool (`dynamic_tool_format` is
 `GalaxyUserTool`), with the accounts that ran them, the distinct tools run,
-finished and failed jobs (finished as in job outcomes) and allocated
+the tools reused (run on at least two days in the month), finished and failed
+jobs (finished as in job outcomes) and allocated
 core-hours. A month is published only when every job in it reports its dynamic
 tool columns, which needs gxadmin with jobs schema version 2; before that the
 columns are missing, not zero. First-time users ran their first user-defined
 tool job that month, counted from the first collected month, and are null
 while an earlier month is incomplete. Tool names are not published: users
 write them and they can be personal.
+
+Galaxy stores every save of a user-defined tool as a new dynamic tool, so a
+tool is counted by its owner and the ID written in it, not by the saved copy a
+job ran. A renamed tool, such as `_v2` after `_v1`, still counts as a new
+one. Some users write a new tool for almost every job, which inflates the
+count; the reused figure leaves those one-off tools out.
 

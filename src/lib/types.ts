@@ -82,8 +82,10 @@ export interface UserToolMetrics {
   udt_failed_jobs: number | null;
   udt_users: number | null;
   udt_first_time_users: number | null;
-  /** Distinct user-defined tools run. */
+  /** Distinct user-defined tools run, by owner and tool ID. */
   udt_tools: number | null;
+  /** Of those, the tools run on at least two days in the month. */
+  udt_reused_tools: number | null;
   udt_core_hours: number | null;
 }
 

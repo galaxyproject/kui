@@ -232,7 +232,7 @@ async function fetchTools(bq, gxrdb) {
   return { months, distinct_tools: distinctTools, entries: [...byTool.values()] };
 }
 
-const USER_TOOL_COLUMNS = ['udt_jobs', 'udt_finished_jobs', 'udt_failed_jobs', 'udt_users', 'udt_first_time_users', 'udt_tools'];
+const USER_TOOL_COLUMNS = ['udt_jobs', 'udt_finished_jobs', 'udt_failed_jobs', 'udt_users', 'udt_first_time_users', 'udt_tools', 'udt_reused_tools'];
 
 // Months whose every job has its user-defined tool columns, among the
 // published job months. A first-time count also needs every earlier month

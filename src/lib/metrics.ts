@@ -48,6 +48,7 @@ export type MetricKey =
   | 'udt_users'
   | 'udt_first_time_users'
   | 'udt_tools'
+  | 'udt_reused_tools'
   | 'udt_core_hours';
 
 const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'engagement' | 'outcomes' | 'user_tools'> = {
@@ -94,6 +95,7 @@ const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'enga
   udt_users: 'user_tools',
   udt_first_time_users: 'user_tools',
   udt_tools: 'user_tools',
+  udt_reused_tools: 'user_tools',
   udt_core_hours: 'user_tools',
 };
 

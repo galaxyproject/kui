@@ -119,6 +119,10 @@ test('user-defined tool summary is rebuilt over every month, counting only jobs 
   assert.match(insert,/is_present AND compute_eligibility='eligible'/);
   assert.match(insert,/COALESCE\(dynamic_tool_format='GalaxyUserTool',FALSE\) AS udt/);
   assert.match(insert,/COUNTIF\(j\.dynamic_tool_status='observed'\)/);
+  // Every save is a new dynamic tool, so tools are counted by owner and ID.
+  assert.match(insert,/COUNT\(DISTINCT IF\(j\.udt,TO_JSON_STRING\(STRUCT\(j\.user_id,j\.tool_id_raw\)\),NULL\)\)/);
+  assert.doesNotMatch(insert,/dynamic_tool_id/);
+  assert.match(insert,/COUNTIF\(days>=2\) AS reused_tools/);
   assert.doesNotMatch(insert,/affected_months/);
 });
 
