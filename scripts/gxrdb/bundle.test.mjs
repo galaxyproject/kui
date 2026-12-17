@@ -100,12 +100,26 @@ test('fact rebuild reads retained job rows only from bundles that can hold the c
 test('fact rebuild replaces all affected months in one pass',()=>{
   const sql=rebuildSQL(c);
   assert.doesNotMatch(sql,/FOR slice/);
-  for (const table of ['fact_jobs','monthly_compute','monthly_tools'])
+  for (const table of ['fact_jobs','monthly_compute'])
     assert.match(sql,new RegExp(`DELETE FROM \`[^\`]+\\.${table}\` WHERE server_id=@server AND source_epoch=@epoch AND created_month IN UNNEST\\(affected_months\\)`));
   assert.match(sql,/GROUP BY created_month;/);
   // Copied and imported jobs did not run here, so they must not rank tools.
   assert.match(sql,/INSERT INTO `[^`]+\.monthly_tools`[^;]*is_present AND compute_eligibility='eligible'[^;]*GROUP BY created_month,tool_id_raw;/);
+  // User-defined tool names are chosen by users, so they never rank, in any month.
+  assert.match(sql,/DELETE FROM `[^`]+\.monthly_tools` WHERE server_id=@server AND source_epoch=@epoch;/);
+  assert.match(sql,/INSERT INTO `[^`]+\.monthly_tools`[^;]*COALESCE\(dynamic_tool_format!='GalaxyUserTool',TRUE\)[^;]*GROUP BY/);
   assert.match(sql,/FROM UNNEST\(affected_months\) month/);
+});
+
+test('user-defined tool summary is rebuilt over every month, counting only jobs that ran here',()=>{
+  const sql=rebuildSQL(c);
+  // First-time users depend on earlier months, so no month filter applies.
+  assert.match(sql,/DELETE FROM `[^`]+\.monthly_user_tools` WHERE server_id=@server AND source_epoch=@epoch;/);
+  const insert=sql.match(/INSERT INTO `[^`]+\.monthly_user_tools`[^;]*;/)[0];
+  assert.match(insert,/is_present AND compute_eligibility='eligible'/);
+  assert.match(insert,/COALESCE\(dynamic_tool_format='GalaxyUserTool',FALSE\) AS udt/);
+  assert.match(insert,/COUNTIF\(j\.dynamic_tool_status='observed'\)/);
+  assert.doesNotMatch(insert,/affected_months/);
 });
 
 test('dataset components need their parents and match the bundle links',()=>{

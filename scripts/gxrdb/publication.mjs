@@ -1,7 +1,7 @@
 // Views in the publication dataset: the only gxrdb data the public snapshot
 // refresh can read. They are authorized on the central dataset, so the
 // refresh identity needs no access to job, account or retained tables.
-const SUMMARIES = ['monthly_compute', 'monthly_engagement', 'monthly_outcomes', 'monthly_tools', 'monthly_storage'];
+const SUMMARIES = ['monthly_compute', 'monthly_engagement', 'monthly_outcomes', 'monthly_tools', 'monthly_user_tools', 'monthly_storage'];
 
 export function publicationViews(c) {
   const central = (table) => `\`${c.projectId}.${c.centralDataset}.${table}\``;

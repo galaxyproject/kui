@@ -6,6 +6,10 @@ import {
   PlayCircle,
   Workflow as WorkflowIcon,
   Wrench,
+  Hammer,
+  UserRound,
+  Briefcase,
+  TriangleAlert,
 } from '@lucide/vue';
 import DateRangePicker from '../controls/DateRangePicker.vue';
 import GroupedBarChart from '../charts/GroupedBarChart.vue';
@@ -63,6 +67,75 @@ const toolSources = props.snapshot.tools ? [props.snapshot.tools] : [];
 const hasTools = computed(() =>
   toolSources.some((tools) => tools.months.some((m) => m >= range.value.from && m <= range.value.to)),
 );
+
+const hasUserTools = has('udt_jobs');
+const mostInMonth = (values: (number | null)[]) => {
+  const present = values.filter((value): value is number => value !== null);
+  return present.length ? Math.max(...present) : null;
+};
+const firstUserToolMonth =
+  props.snapshot.months.find((record) => valueAt(record, 'udt_first_time_users') !== null)?.month ?? null;
+const lacksUserToolValue = (key: MetricKey) =>
+  rows.value.some((record) => (valueAt(record, 'udt_jobs') ?? 0) > 0 && valueAt(record, key) === null);
+const userToolJobs = computed(() => series(rows.value, 'udt_jobs'));
+const userToolFailedShares = computed(() => ratioSeries(rows.value, 'udt_failed_jobs', 'udt_finished_jobs'));
+const userToolCards = computed(() => {
+  const coreHours = sum(series(rows.value, 'udt_core_hours'));
+  const coreHoursCaption = lacksUserToolValue('udt_core_hours') ? 'in range, months with data' : 'in range';
+  const firstTime = lacksUserToolValue('udt_first_time_users') ? null : sum(series(rows.value, 'udt_first_time_users'));
+  return [
+    {
+      key: 'jobs',
+      label: 'Jobs',
+      icon: Briefcase,
+      insets: [
+        { label: 'Monthly average', value: compact(average(userToolJobs.value)) },
+        { label: 'Total in range', value: compact(sum(userToolJobs.value)) },
+      ],
+      caption: `${compact(coreHours)} allocated core-hours ${coreHoursCaption}`,
+      change: averageChange('udt_jobs'),
+      values: userToolJobs.value,
+    },
+    {
+      key: 'users',
+      label: 'Users',
+      icon: UserRound,
+      insets: [
+        { label: 'Monthly average', value: compact(average(series(rows.value, 'udt_users'))) },
+        { label: 'First time', value: compact(firstTime) },
+      ],
+      caption:
+        firstTime !== null && firstUserToolMonth ? `first time counted from ${monthLabel(firstUserToolMonth)}` : '',
+      change: averageChange('udt_users'),
+      values: series(rows.value, 'udt_users'),
+    },
+    {
+      key: 'tools',
+      label: 'Tools run',
+      icon: Hammer,
+      insets: [
+        { label: 'Monthly average', value: compact(average(series(rows.value, 'udt_tools'))) },
+        { label: 'Most in a month', value: compact(mostInMonth(series(rows.value, 'udt_tools'))) },
+      ],
+      caption: 'distinct tools run per month',
+      change: averageChange('udt_tools'),
+      values: series(rows.value, 'udt_tools'),
+    },
+    {
+      key: 'failed',
+      label: 'Failed jobs',
+      icon: TriangleAlert,
+      insets: [
+        { label: 'Monthly average', value: percent(average(userToolFailedShares.value)) },
+        { label: 'Total in range', value: compact(sum(series(rows.value, 'udt_failed_jobs'))) },
+      ],
+      caption: 'share of finished jobs',
+      change: null,
+      values: userToolFailedShares.value,
+      format: (value: number) => percent(value),
+    },
+  ];
+});
 
 const storageObservations = props.snapshot.storage ?? [];
 const storage = computed(() => storageForRange(storageObservations, range.value.to));
@@ -166,7 +239,8 @@ const toolsInstalled = computed(() => latest(rows.value, 'tool_installs'));
 const hasEngagement = has('engaged_new');
 const hasDayPlus = has('engaged_day_plus');
 const hasAnything = computed(
-  () => hasUsers.value || hasEngagement.value || hasJobs.value || hasUsage.value || hasTools.value,
+  () =>
+    hasUsers.value || hasEngagement.value || hasJobs.value || hasUsage.value || hasTools.value || hasUserTools.value,
 );
 const engagedBars = computed(() => {
   if (!hasEngagement.value) {
@@ -581,6 +655,30 @@ function yearOverYear(bySeries: Record<string, MetricKey>) {
     <section v-if="hasTools">
       <h2 class="section-heading">Tools</h2>
       <TopToolsCard :sources="toolSources" :from="range.from" :to="range.to" />
+    </section>
+
+    <!-- User-defined tools -->
+    <section v-if="hasUserTools">
+      <h2 class="section-heading">
+        User-defined tools
+        <span class="text-sm font-normal text-galaxy-muted">(tools users write and run in Galaxy)</span>
+      </h2>
+      <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+        <SparkStatCard
+          v-for="card in userToolCards"
+          :key="card.key"
+          :label="card.label"
+          :insets="card.insets"
+          :caption="card.caption"
+          :change="card.change"
+          :months="months"
+          :values="card.values"
+          :color="GALAXY_ACCENT"
+          v-bind="card.format ? { format: card.format } : {}"
+        >
+          <template #icon><component :is="card.icon" class="h-4 w-4" /></template>
+        </SparkStatCard>
+      </div>
     </section>
   </div>
 </template>

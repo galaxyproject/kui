@@ -70,6 +70,23 @@ export interface ComputeMetrics {
   allocated_core_hours: number | null;
 }
 
+/** Jobs that ran user-defined tools (Galaxy's `GalaxyUserTool` format), by
+ *  job-creation month, over jobs that were neither copied nor imported. Only
+ *  months whose every job reported its dynamic tool are present. First-time
+ *  users ran their first such job that month, counted from the first collected
+ *  month; null while an earlier month is incomplete. */
+export interface UserToolMetrics {
+  udt_jobs: number | null;
+  /** Settled jobs not deleted by the user; the base for the failure share. */
+  udt_finished_jobs: number | null;
+  udt_failed_jobs: number | null;
+  udt_users: number | null;
+  udt_first_time_users: number | null;
+  /** Distinct user-defined tools run. */
+  udt_tools: number | null;
+  udt_core_hours: number | null;
+}
+
 /** One month of raw collected values. Derived metrics are computed at render
  *  time because they depend on the selected date range. */
 export interface MonthRecord {
@@ -83,6 +100,8 @@ export interface MonthRecord {
   engagement?: EngagementMetrics | null;
   /** Absent from snapshots built without gxrdb data. */
   outcomes?: OutcomeMetrics | null;
+  /** Absent from snapshots built without gxrdb data. */
+  user_tools?: UserToolMetrics | null;
 }
 
 /** Monthly jobs and allocated core-hours per tool, versions combined, for the

@@ -30,7 +30,7 @@ test('pilot config refuses unrelated datasets, colliding identities and unsafe i
 });
 test('the publication reader sees only views of summaries, authorized on the central dataset', () => {
   const views = publicationViews(c);
-  assert.deepEqual(Object.keys(views).sort(), ['monthly_compute', 'monthly_engagement', 'monthly_outcomes', 'monthly_storage', 'monthly_tools', 'published_job_months']);
+  assert.deepEqual(Object.keys(views).sort(), ['monthly_compute', 'monthly_engagement', 'monthly_outcomes', 'monthly_storage', 'monthly_tools', 'monthly_user_tools', 'published_job_months']);
   for (const query of Object.values(views)) assert.doesNotMatch(query, /fact_|retained_|intake|receipts/);
   assert.match(views.published_job_months, /^\s*SELECT server_id, source_epoch, creation_month AS month\s+FROM/);
   const reader = `${c.publicationReaderServiceAccountId}@${c.projectId}.iam.gserviceaccount.com`;

@@ -212,7 +212,8 @@ account: a two-year-old site has no 3-, 5- or 10-year figures.
 
 `monthly_tools` keeps, per month and recorded tool ID (version included), the
 jobs that were neither copied nor imported, how many reported runtime and
-slots, and their allocated core-hours. The snapshot combines versions of one
+slots, and their allocated core-hours. Jobs of user-defined tools are left
+out, because users choose those tool IDs. The snapshot combines versions of one
 Toolshed tool, leaves out Galaxy's internal tools (`__*`, `CONVERTER_*`,
 `upload1`), and keeps every tool that reaches any month's top 200 by jobs or by
 core-hours. The dashboard ranks the top 100 over the selected range by either
@@ -224,3 +225,17 @@ on org in mid-2026, one user re-versioning tools added up to 6,500 IDs a month
 with one or two jobs each. The "Tools run" card shows the monthly average over
 the range and a sparkline. The network page shows it only while one server
 reports counts, as tools overlap between servers and counts cannot be added.
+
+## User-defined tools
+
+`monthly_user_tools` counts, per creation month, jobs that were neither copied
+nor imported and ran a user-defined tool (`dynamic_tool_format` is
+`GalaxyUserTool`), with the accounts that ran them, the distinct tools run,
+finished and failed jobs (finished as in job outcomes) and allocated
+core-hours. A month is published only when every job in it reports its dynamic
+tool columns, which needs gxadmin with jobs schema version 2; before that the
+columns are missing, not zero. First-time users ran their first user-defined
+tool job that month, counted from the first collected month, and are null
+while an earlier month is incomplete. Tool names are not published: users
+write them and they can be personal.
+

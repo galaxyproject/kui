@@ -61,6 +61,16 @@ export const outcomeMetricsSchema = z.object({
   new_user_failed_jobs: jobCount,
 });
 
+export const userToolMetricsSchema = z.object({
+  udt_jobs: jobCount,
+  udt_finished_jobs: jobCount,
+  udt_failed_jobs: jobCount,
+  udt_users: accountCount,
+  udt_first_time_users: accountCount,
+  udt_tools: z.number().int().nonnegative().nullable(),
+  udt_core_hours: z.number().nonnegative().nullable(),
+});
+
 export const monthRecordSchema = z.object({
   month: monthKey,
   users: userMetricsSchema.nullable(),
@@ -69,6 +79,7 @@ export const monthRecordSchema = z.object({
   compute: computeMetricsSchema.nullable().optional(),
   engagement: engagementMetricsSchema.nullable().optional(),
   outcomes: outcomeMetricsSchema.nullable().optional(),
+  user_tools: userToolMetricsSchema.nullable().optional(),
 });
 
 export const toolCountsSchema = z

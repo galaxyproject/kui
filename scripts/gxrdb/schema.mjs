@@ -89,6 +89,18 @@ export function definitions(contract) {
     field('tool_id_raw', 'STRING'), field('job_count', 'INTEGER', true), field('allocation_jobs', 'INTEGER', true),
     field('allocated_core_hours', 'BIGNUMERIC'), field('revision_id', 'STRING', true),
   ] }, timePartitioning: { type: 'MONTH', field: 'created_month' }, clustering: { fields: ['server_id', 'source_epoch', 'tool_id_raw'] }, requirePartitionFilter: true };
+  // User-defined tools per creation month, over jobs that were neither copied
+  // nor imported. `observed_jobs` counts those whose source exported the
+  // dynamic tool columns; a month is complete only when that is all of them.
+  // First-time users ran their first user-defined tool job that month, among
+  // the months collected.
+  out.tables['central.monthly_user_tools'] = { schema: { fields: [
+    field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('created_month', 'DATE', true),
+    field('job_count', 'INTEGER', true), field('observed_jobs', 'INTEGER', true), field('udt_jobs', 'INTEGER', true),
+    field('udt_finished_jobs', 'INTEGER', true), field('udt_failed_jobs', 'INTEGER', true), field('udt_users', 'INTEGER', true),
+    field('udt_first_time_users', 'INTEGER', true), field('udt_tools', 'INTEGER', true), field('udt_core_hours', 'BIGNUMERIC'),
+    field('revision_id', 'STRING', true),
+  ] }, clustering: { fields: ['server_id', 'source_epoch'] } };
   // The newest observation in each calendar month stands for that month.
   out.tables['central.monthly_storage'] = { schema: { fields: [
     field('server_id', 'STRING', true), field('source_epoch', 'STRING', true), field('observed_month', 'DATE', true),

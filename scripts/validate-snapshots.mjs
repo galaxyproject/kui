@@ -49,11 +49,11 @@ for (const file of files) {
     problems.push(`${file}: server '${snapshot.server}' is not in servers.yml`);
   }
   const hasGxrdb =
-    snapshot.months.some((m) => m.compute !== undefined || m.engagement !== undefined || m.outcomes !== undefined) ||
+    snapshot.months.some((m) => m.compute !== undefined || m.engagement !== undefined || m.outcomes !== undefined || m.user_tools !== undefined) ||
     snapshot.tools !== undefined ||
     snapshot.storage !== undefined;
   if (hasGxrdb && snapshot.server !== publishedServer) {
-    problems.push(`${file}: gxrdb compute, engagement, outcome, tool or storage data is not published for '${snapshot.server}'`);
+    problems.push(`${file}: gxrdb compute, engagement, outcome, tool, user-defined tool or storage data is not published for '${snapshot.server}'`);
   }
   const months = snapshot.months.map((m) => m.month);
   if (months.some((m, i) => i > 0 && m <= months[i - 1])) {

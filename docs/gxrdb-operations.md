@@ -231,6 +231,11 @@ jobs that were neither copied nor imported, how many reported runtime and
 slots, and their allocated core-hours. Grouping versions and ranking happen
 when the dashboard snapshot is built.
 
+`monthly_user_tools` counts jobs that ran user-defined tools per creation
+month, and the jobs whose dynamic tool columns were observed. Because
+first-time users depend on earlier months, every month is rebuilt whenever job
+facts change. See `docs/metrics.md`.
+
 `monthly_compute.pending_jobs` reports unsettled observed jobs. The old
 `provisional` and `coverage_verified` summary fields are removed. Collection
 progress in private `coverage` distinguishes a still-incomplete backfill or
@@ -319,7 +324,7 @@ publication dataset only, never the job, account or retained tables.
 Each month gets allocated core-hours from `monthly_compute`, and the snapshot
 gets monthly jobs and core-hours for every tool that reaches any month's top 200
 by either (versions combined; Galaxy's `__*`, `CONVERTER_*` and `upload1` tools
-excluded), so the dashboard can rank any selected range. Complete
+and user-defined tools excluded), so the dashboard can rank any selected range. Complete
 `monthly_engagement` months add new and returning engaged accounts, 12-month
 retention and the long-standing accounts list, and complete `monthly_outcomes`
 months add the failed-job shares. Every `monthly_storage` observation is added.

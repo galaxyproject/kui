@@ -41,9 +41,16 @@ export type MetricKey =
   | 'run_failed_jobs'
   | 'never_ran_jobs'
   | 'new_user_finished_jobs'
-  | 'new_user_failed_jobs';
+  | 'new_user_failed_jobs'
+  | 'udt_jobs'
+  | 'udt_finished_jobs'
+  | 'udt_failed_jobs'
+  | 'udt_users'
+  | 'udt_first_time_users'
+  | 'udt_tools'
+  | 'udt_core_hours';
 
-const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'engagement' | 'outcomes'> = {
+const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'engagement' | 'outcomes' | 'user_tools'> = {
   total_registered: 'users',
   new_registrations: 'users',
   engaged: 'users',
@@ -81,6 +88,13 @@ const GROUP_OF: Record<MetricKey, 'users' | 'jobs' | 'usage' | 'compute' | 'enga
   never_ran_jobs: 'outcomes',
   new_user_finished_jobs: 'outcomes',
   new_user_failed_jobs: 'outcomes',
+  udt_jobs: 'user_tools',
+  udt_finished_jobs: 'user_tools',
+  udt_failed_jobs: 'user_tools',
+  udt_users: 'user_tools',
+  udt_first_time_users: 'user_tools',
+  udt_tools: 'user_tools',
+  udt_core_hours: 'user_tools',
 };
 
 export function valueAt(record: MonthRecord, key: MetricKey): number | null {

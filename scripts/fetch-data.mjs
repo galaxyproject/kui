@@ -232,6 +232,42 @@ async function fetchTools(bq, gxrdb) {
   return { months, distinct_tools: distinctTools, entries: [...byTool.values()] };
 }
 
+const USER_TOOL_COLUMNS = ['udt_jobs', 'udt_finished_jobs', 'udt_failed_jobs', 'udt_users', 'udt_first_time_users', 'udt_tools'];
+
+// Months whose every job has its user-defined tool columns, among the
+// published job months. A first-time count also needs every earlier month
+// complete, since a gap could hide a user's first month.
+async function fetchUserTools(bq, gxrdb) {
+  const table = (name) => `\`${gxrdb.projectId}.${gxrdb.publicationDataset}.${name}\``;
+  const [rows] = await bq.query({
+    query: `
+      WITH months AS (
+        SELECT u.*, u.observed_jobs = u.job_count AND p.month IS NOT NULL AS complete
+        FROM ${table('monthly_user_tools')} u
+        LEFT JOIN ${table('published_job_months')} p ON p.server_id = u.server_id AND p.source_epoch = u.source_epoch
+          AND p.month = u.created_month
+        WHERE u.server_id = @server AND u.source_epoch = @epoch
+          AND u.created_month >= (SELECT MIN(month) FROM ${table('published_job_months')}
+            WHERE server_id = @server AND source_epoch = @epoch)
+      ), history AS (
+        SELECT *, LOGICAL_AND(complete) OVER (ORDER BY created_month) AS complete_so_far FROM months
+      )
+      SELECT created_month AS month, ${USER_TOOL_COLUMNS.filter((c) => c !== 'udt_first_time_users').join(', ')},
+        IF(complete_so_far, udt_first_time_users, NULL) AS udt_first_time_users,
+        CAST(ROUND(udt_core_hours, 2) AS STRING) AS udt_core_hours
+      FROM history WHERE complete
+      ORDER BY month`,
+    location: gxrdb.location,
+    params: { server: gxrdb.serverId, epoch: gxrdb.sourceEpoch },
+  });
+  return new Map(
+    rows.map((row) => [
+      monthKey(row.month),
+      Object.fromEntries([...USER_TOOL_COLUMNS, 'udt_core_hours'].map((column) => [column, toNumber(row[column])])),
+    ]),
+  );
+}
+
 function allMonthsBetween(first, last) {
   const months = [];
   let [year, month] = first.split('-').map(Number);
@@ -332,6 +368,8 @@ async function main() {
         console.log(`  ${server.id}: gxrdb engagement → ${families.engagement.size} complete months`);
         families.outcomes = await fetchOutcomes(bq, gxrdb);
         console.log(`  ${server.id}: gxrdb job outcomes → ${families.outcomes.size} complete months`);
+        families.user_tools = await fetchUserTools(bq, gxrdb);
+        console.log(`  ${server.id}: gxrdb user-defined tools → ${families.user_tools.size} complete months`);
         tools = await fetchTools(bq, gxrdb);
         console.log(`  ${server.id}: gxrdb tools → ${tools.entries.length} candidates`);
         storage = await fetchStorage(bq, gxrdb);
