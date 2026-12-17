@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "server": "usegalaxy-org",
-  "generatedAt": "2026-12-14T19:03:26.753Z",
+  "generatedAt": "2026-12-17T16:07:40.772Z",
   "months": [
     {
       "month": "2016-01",
@@ -25,7 +25,8 @@
         "loyal_60m": null,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-02",
@@ -49,7 +50,8 @@
         "loyal_60m": null,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-03",
@@ -73,7 +75,8 @@
         "loyal_60m": null,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-04",
@@ -97,7 +100,8 @@
         "loyal_60m": null,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-05",
@@ -121,7 +125,8 @@
         "loyal_60m": null,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-06",
@@ -145,7 +150,8 @@
         "loyal_60m": 431,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-07",
@@ -169,7 +175,8 @@
         "loyal_60m": 442,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-08",
@@ -193,7 +200,8 @@
         "loyal_60m": 447,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-09",
@@ -217,7 +225,8 @@
         "loyal_60m": 479,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-10",
@@ -241,7 +250,8 @@
         "loyal_60m": 510,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-11",
@@ -265,7 +275,8 @@
         "loyal_60m": 541,
         "loyal_120m": null
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2016-12",
@@ -289,7 +300,8 @@
         "loyal_60m": 547,
         "loyal_120m": 10
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-01",
@@ -313,7 +325,8 @@
         "loyal_60m": 574,
         "loyal_120m": 9
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-02",
@@ -337,7 +350,8 @@
         "loyal_60m": 595,
         "loyal_120m": 12
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-03",
@@ -361,7 +375,8 @@
         "loyal_60m": 606,
         "loyal_120m": 13
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-04",
@@ -385,7 +400,8 @@
         "loyal_60m": 609,
         "loyal_120m": 16
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-05",
@@ -409,7 +425,8 @@
         "loyal_60m": 612,
         "loyal_120m": 17
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-06",
@@ -433,7 +450,8 @@
         "loyal_60m": 631,
         "loyal_120m": 18
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-07",
@@ -457,7 +475,8 @@
         "loyal_60m": 632,
         "loyal_120m": 18
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-08",
@@ -481,7 +500,8 @@
         "loyal_60m": 641,
         "loyal_120m": 24
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-09",
@@ -505,7 +525,8 @@
         "loyal_60m": 637,
         "loyal_120m": 30
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-10",
@@ -529,7 +550,8 @@
         "loyal_60m": 664,
         "loyal_120m": 33
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-11",
@@ -553,7 +575,8 @@
         "loyal_60m": 697,
         "loyal_120m": 36
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2017-12",
@@ -577,7 +600,8 @@
         "loyal_60m": 671,
         "loyal_120m": 37
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-01",
@@ -601,7 +625,8 @@
         "loyal_60m": 703,
         "loyal_120m": 40
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-02",
@@ -625,7 +650,8 @@
         "loyal_60m": 746,
         "loyal_120m": 39
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-03",
@@ -649,7 +675,8 @@
         "loyal_60m": 784,
         "loyal_120m": 41
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-04",
@@ -673,7 +700,8 @@
         "loyal_60m": 820,
         "loyal_120m": 43
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-05",
@@ -697,7 +725,8 @@
         "loyal_60m": 862,
         "loyal_120m": 46
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-06",
@@ -721,7 +750,8 @@
         "loyal_60m": 904,
         "loyal_120m": 43
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-07",
@@ -745,7 +775,8 @@
         "loyal_60m": 927,
         "loyal_120m": 43
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-08",
@@ -769,7 +800,8 @@
         "loyal_60m": 944,
         "loyal_120m": 47
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-09",
@@ -793,7 +825,8 @@
         "loyal_60m": 938,
         "loyal_120m": 49
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-10",
@@ -817,7 +850,8 @@
         "loyal_60m": 967,
         "loyal_120m": 52
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-11",
@@ -841,7 +875,8 @@
         "loyal_60m": 967,
         "loyal_120m": 56
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2018-12",
@@ -865,7 +900,8 @@
         "loyal_60m": 964,
         "loyal_120m": 58
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-01",
@@ -889,7 +925,8 @@
         "loyal_60m": 962,
         "loyal_120m": 62
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-02",
@@ -913,7 +950,8 @@
         "loyal_60m": 992,
         "loyal_120m": 65
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-03",
@@ -937,7 +975,8 @@
         "loyal_60m": 1041,
         "loyal_120m": 67
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-04",
@@ -961,7 +1000,8 @@
         "loyal_60m": 1064,
         "loyal_120m": 72
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-05",
@@ -985,7 +1025,8 @@
         "loyal_60m": 1075,
         "loyal_120m": 79
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-06",
@@ -1009,7 +1050,8 @@
         "loyal_60m": 1098,
         "loyal_120m": 80
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-07",
@@ -1033,7 +1075,8 @@
         "loyal_60m": 1122,
         "loyal_120m": 85
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-08",
@@ -1057,7 +1100,8 @@
         "loyal_60m": 1156,
         "loyal_120m": 89
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-09",
@@ -1081,7 +1125,8 @@
         "loyal_60m": 1141,
         "loyal_120m": 98
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-10",
@@ -1105,7 +1150,8 @@
         "loyal_60m": 1192,
         "loyal_120m": 106
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-11",
@@ -1129,7 +1175,8 @@
         "loyal_60m": 1197,
         "loyal_120m": 115
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2019-12",
@@ -1153,7 +1200,8 @@
         "loyal_60m": 1185,
         "loyal_120m": 127
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-01",
@@ -1177,7 +1225,8 @@
         "loyal_60m": 1216,
         "loyal_120m": 131
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-02",
@@ -1201,7 +1250,8 @@
         "loyal_60m": 1260,
         "loyal_120m": 131
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-03",
@@ -1225,7 +1275,8 @@
         "loyal_60m": 1289,
         "loyal_120m": 152
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-04",
@@ -1249,7 +1300,8 @@
         "loyal_60m": 1309,
         "loyal_120m": 158
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-05",
@@ -1273,7 +1325,8 @@
         "loyal_60m": 1338,
         "loyal_120m": 167
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-06",
@@ -1297,7 +1350,8 @@
         "loyal_60m": 1337,
         "loyal_120m": 168
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-07",
@@ -1321,7 +1375,8 @@
         "loyal_60m": 1357,
         "loyal_120m": 174
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-08",
@@ -1345,7 +1400,8 @@
         "loyal_60m": 1357,
         "loyal_120m": 180
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-09",
@@ -1369,7 +1425,8 @@
         "loyal_60m": 1360,
         "loyal_120m": 187
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-10",
@@ -1393,7 +1450,8 @@
         "loyal_60m": 1343,
         "loyal_120m": 194
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-11",
@@ -1417,7 +1475,8 @@
         "loyal_60m": 1340,
         "loyal_120m": 199
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2020-12",
@@ -1441,7 +1500,8 @@
         "loyal_60m": 1340,
         "loyal_120m": 201
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-01",
@@ -1465,7 +1525,8 @@
         "loyal_60m": 1348,
         "loyal_120m": 222
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-02",
@@ -1489,7 +1550,8 @@
         "loyal_60m": 1409,
         "loyal_120m": 237
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-03",
@@ -1513,7 +1575,8 @@
         "loyal_60m": 1473,
         "loyal_120m": 252
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-04",
@@ -1537,7 +1600,8 @@
         "loyal_60m": 1518,
         "loyal_120m": 246
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-05",
@@ -1561,7 +1625,8 @@
         "loyal_60m": 1528,
         "loyal_120m": 262
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-06",
@@ -1585,7 +1650,8 @@
         "loyal_60m": 1560,
         "loyal_120m": 277
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-07",
@@ -1609,7 +1675,8 @@
         "loyal_60m": 1573,
         "loyal_120m": 289
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-08",
@@ -1633,7 +1700,8 @@
         "loyal_60m": 1593,
         "loyal_120m": 308
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-09",
@@ -1657,7 +1725,8 @@
         "loyal_60m": 1590,
         "loyal_120m": 330
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-10",
@@ -1681,7 +1750,8 @@
         "loyal_60m": 1617,
         "loyal_120m": 363
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-11",
@@ -1705,7 +1775,8 @@
         "loyal_60m": 1632,
         "loyal_120m": 377
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2021-12",
@@ -1729,7 +1800,8 @@
         "loyal_60m": 1588,
         "loyal_120m": 389
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-01",
@@ -1753,7 +1825,8 @@
         "loyal_60m": 1621,
         "loyal_120m": 406
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-02",
@@ -1777,7 +1850,8 @@
         "loyal_60m": 1646,
         "loyal_120m": 419
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-03",
@@ -1801,7 +1875,8 @@
         "loyal_60m": 1712,
         "loyal_120m": 423
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-04",
@@ -1825,7 +1900,8 @@
         "loyal_60m": 1707,
         "loyal_120m": 434
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-05",
@@ -1868,7 +1944,8 @@
         "loyal_60m": 1711,
         "loyal_120m": 456
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-06",
@@ -1911,7 +1988,8 @@
         "loyal_60m": 1737,
         "loyal_120m": 451
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-07",
@@ -1954,7 +2032,8 @@
         "loyal_60m": 1719,
         "loyal_120m": 444
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-08",
@@ -1997,7 +2076,8 @@
         "loyal_60m": 1731,
         "loyal_120m": 452
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-09",
@@ -2034,7 +2114,8 @@
         "loyal_60m": 1694,
         "loyal_120m": 460
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-10",
@@ -2071,7 +2152,8 @@
         "loyal_60m": 1720,
         "loyal_120m": 466
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-11",
@@ -2108,7 +2190,8 @@
         "loyal_60m": 1737,
         "loyal_120m": 472
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2022-12",
@@ -2145,7 +2228,8 @@
         "loyal_60m": 1695,
         "loyal_120m": 483
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-01",
@@ -2182,7 +2266,8 @@
         "loyal_60m": 1739,
         "loyal_120m": 510
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-02",
@@ -2219,7 +2304,8 @@
         "loyal_60m": 1781,
         "loyal_120m": 533
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-03",
@@ -2256,7 +2342,8 @@
         "loyal_60m": 1879,
         "loyal_120m": 579
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-04",
@@ -2299,7 +2386,8 @@
         "loyal_60m": 1877,
         "loyal_120m": 587
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-05",
@@ -2342,7 +2430,8 @@
         "loyal_60m": 1908,
         "loyal_120m": 605
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-06",
@@ -2385,7 +2474,8 @@
         "loyal_60m": 1950,
         "loyal_120m": 630
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-07",
@@ -2428,7 +2518,8 @@
         "loyal_60m": 1936,
         "loyal_120m": 649
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-08",
@@ -2471,7 +2562,8 @@
         "loyal_60m": 1997,
         "loyal_120m": 658
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-09",
@@ -2514,7 +2606,8 @@
         "loyal_60m": 1908,
         "loyal_120m": 683
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-10",
@@ -2557,7 +2650,8 @@
         "loyal_60m": 1961,
         "loyal_120m": 684
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-11",
@@ -2600,7 +2694,8 @@
         "loyal_60m": 1995,
         "loyal_120m": 693
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2023-12",
@@ -2643,7 +2738,8 @@
         "loyal_60m": 1946,
         "loyal_120m": 707
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-01",
@@ -2686,7 +2782,8 @@
         "loyal_60m": 1991,
         "loyal_120m": 706
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-02",
@@ -2729,7 +2826,8 @@
         "loyal_60m": 2000,
         "loyal_120m": 728
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-03",
@@ -2772,7 +2870,8 @@
         "loyal_60m": 2060,
         "loyal_120m": 725
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-04",
@@ -2815,7 +2914,8 @@
         "loyal_60m": 2128,
         "loyal_120m": 751
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-05",
@@ -2858,7 +2958,8 @@
         "loyal_60m": 2152,
         "loyal_120m": 772
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-06",
@@ -2901,7 +3002,8 @@
         "loyal_60m": 2185,
         "loyal_120m": 776
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-07",
@@ -2944,7 +3046,8 @@
         "loyal_60m": 2223,
         "loyal_120m": 800
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-08",
@@ -2987,7 +3090,8 @@
         "loyal_60m": 2220,
         "loyal_120m": 817
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-09",
@@ -3030,7 +3134,8 @@
         "loyal_60m": 2207,
         "loyal_120m": 838
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-10",
@@ -3073,7 +3178,8 @@
         "loyal_60m": 2242,
         "loyal_120m": 878
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-11",
@@ -3116,7 +3222,8 @@
         "loyal_60m": 2253,
         "loyal_120m": 889
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2024-12",
@@ -3159,7 +3266,8 @@
         "loyal_60m": 2265,
         "loyal_120m": 904
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-01",
@@ -3202,7 +3310,8 @@
         "loyal_60m": 2290,
         "loyal_120m": 913
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-02",
@@ -3245,7 +3354,8 @@
         "loyal_60m": 2361,
         "loyal_120m": 935
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-03",
@@ -3288,7 +3398,8 @@
         "loyal_60m": 2453,
         "loyal_120m": 958
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-04",
@@ -3331,7 +3442,8 @@
         "loyal_60m": 2472,
         "loyal_120m": 974
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-05",
@@ -3374,7 +3486,8 @@
         "loyal_60m": 2499,
         "loyal_120m": 974
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-06",
@@ -3417,7 +3530,8 @@
         "loyal_60m": 2542,
         "loyal_120m": 987
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-07",
@@ -3460,7 +3574,8 @@
         "loyal_60m": 2563,
         "loyal_120m": 1012
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-08",
@@ -3503,7 +3618,8 @@
         "loyal_60m": 2500,
         "loyal_120m": 1017
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-09",
@@ -3546,7 +3662,8 @@
         "loyal_60m": 2491,
         "loyal_120m": 1044
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-10",
@@ -3589,7 +3706,8 @@
         "loyal_60m": 2519,
         "loyal_120m": 1051
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-11",
@@ -3632,7 +3750,8 @@
         "loyal_60m": 2493,
         "loyal_120m": 1057
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2025-12",
@@ -3675,7 +3794,8 @@
         "loyal_60m": 2416,
         "loyal_120m": 1071
       },
-      "outcomes": null
+      "outcomes": null,
+      "user_tools": null
     },
     {
       "month": "2026-01",
@@ -3727,6 +3847,16 @@
         "never_ran_jobs": 7524,
         "new_user_finished_jobs": 135921,
         "new_user_failed_jobs": 11671
+      },
+      "user_tools": {
+        "udt_jobs": 0,
+        "udt_finished_jobs": 0,
+        "udt_failed_jobs": 0,
+        "udt_users": 0,
+        "udt_first_time_users": 0,
+        "udt_tools": 0,
+        "udt_reused_tools": 0,
+        "udt_core_hours": 0
       }
     },
     {
@@ -3779,6 +3909,16 @@
         "never_ran_jobs": 11777,
         "new_user_finished_jobs": 189141,
         "new_user_failed_jobs": 19299
+      },
+      "user_tools": {
+        "udt_jobs": 5,
+        "udt_finished_jobs": 5,
+        "udt_failed_jobs": 5,
+        "udt_users": 1,
+        "udt_first_time_users": 1,
+        "udt_tools": 2,
+        "udt_reused_tools": 0,
+        "udt_core_hours": 0.02
       }
     },
     {
@@ -3831,6 +3971,16 @@
         "never_ran_jobs": 4455,
         "new_user_finished_jobs": 167991,
         "new_user_failed_jobs": 16578
+      },
+      "user_tools": {
+        "udt_jobs": 0,
+        "udt_finished_jobs": 0,
+        "udt_failed_jobs": 0,
+        "udt_users": 0,
+        "udt_first_time_users": 0,
+        "udt_tools": 0,
+        "udt_reused_tools": 0,
+        "udt_core_hours": 0
       }
     },
     {
@@ -3877,12 +4027,22 @@
         "loyal_120m": 1097
       },
       "outcomes": {
-        "finished_jobs": 782089,
+        "finished_jobs": 782087,
         "tool_error_jobs": 53795,
         "run_failed_jobs": 2945,
         "never_ran_jobs": 4195,
         "new_user_finished_jobs": 161530,
         "new_user_failed_jobs": 16170
+      },
+      "user_tools": {
+        "udt_jobs": 0,
+        "udt_finished_jobs": 0,
+        "udt_failed_jobs": 0,
+        "udt_users": 0,
+        "udt_first_time_users": 0,
+        "udt_tools": 0,
+        "udt_reused_tools": 0,
+        "udt_core_hours": 0
       }
     },
     {
@@ -3929,12 +4089,22 @@
         "loyal_120m": 1086
       },
       "outcomes": {
-        "finished_jobs": 1001736,
+        "finished_jobs": 1001737,
         "tool_error_jobs": 43352,
         "run_failed_jobs": 3484,
         "never_ran_jobs": 7153,
-        "new_user_finished_jobs": 413555,
+        "new_user_finished_jobs": 413556,
         "new_user_failed_jobs": 13154
+      },
+      "user_tools": {
+        "udt_jobs": 2,
+        "udt_finished_jobs": 2,
+        "udt_failed_jobs": 1,
+        "udt_users": 1,
+        "udt_first_time_users": 1,
+        "udt_tools": 2,
+        "udt_reused_tools": 0,
+        "udt_core_hours": 0.02
       }
     },
     {
@@ -3987,6 +4157,16 @@
         "never_ran_jobs": 9928,
         "new_user_finished_jobs": 150490,
         "new_user_failed_jobs": 12582
+      },
+      "user_tools": {
+        "udt_jobs": 307,
+        "udt_finished_jobs": 292,
+        "udt_failed_jobs": 148,
+        "udt_users": 6,
+        "udt_first_time_users": 5,
+        "udt_tools": 245,
+        "udt_reused_tools": 5,
+        "udt_core_hours": 88.51
       }
     },
     {
@@ -4039,6 +4219,16 @@
         "never_ran_jobs": 5499,
         "new_user_finished_jobs": 111430,
         "new_user_failed_jobs": 9191
+      },
+      "user_tools": {
+        "udt_jobs": 2817,
+        "udt_finished_jobs": 2762,
+        "udt_failed_jobs": 815,
+        "udt_users": 3,
+        "udt_first_time_users": 0,
+        "udt_tools": 2017,
+        "udt_reused_tools": 71,
+        "udt_core_hours": 711.05
       }
     },
     {
@@ -4091,6 +4281,16 @@
         "never_ran_jobs": 7175,
         "new_user_finished_jobs": 138349,
         "new_user_failed_jobs": 12219
+      },
+      "user_tools": {
+        "udt_jobs": 8369,
+        "udt_finished_jobs": 8340,
+        "udt_failed_jobs": 3218,
+        "udt_users": 7,
+        "udt_first_time_users": 2,
+        "udt_tools": 6596,
+        "udt_reused_tools": 223,
+        "udt_core_hours": 985.83
       }
     },
     {
@@ -4143,6 +4343,16 @@
         "never_ran_jobs": 6173,
         "new_user_finished_jobs": 214476,
         "new_user_failed_jobs": 13146
+      },
+      "user_tools": {
+        "udt_jobs": 18198,
+        "udt_finished_jobs": 8522,
+        "udt_failed_jobs": 505,
+        "udt_users": 8,
+        "udt_first_time_users": 1,
+        "udt_tools": 689,
+        "udt_reused_tools": 37,
+        "udt_core_hours": 2357.08
       }
     },
     {
@@ -4195,6 +4405,16 @@
         "never_ran_jobs": 6079,
         "new_user_finished_jobs": 219159,
         "new_user_failed_jobs": 16078
+      },
+      "user_tools": {
+        "udt_jobs": 18871,
+        "udt_finished_jobs": 17084,
+        "udt_failed_jobs": 632,
+        "udt_users": 10,
+        "udt_first_time_users": 4,
+        "udt_tools": 560,
+        "udt_reused_tools": 63,
+        "udt_core_hours": 6075.71
       }
     },
     {
@@ -4241,12 +4461,22 @@
         "loyal_120m": 1088
       },
       "outcomes": {
-        "finished_jobs": 723873,
+        "finished_jobs": 726224,
         "tool_error_jobs": 42985,
         "run_failed_jobs": 4885,
         "never_ran_jobs": 16880,
-        "new_user_finished_jobs": 207113,
+        "new_user_finished_jobs": 208267,
         "new_user_failed_jobs": 27419
+      },
+      "user_tools": {
+        "udt_jobs": 15370,
+        "udt_finished_jobs": 8398,
+        "udt_failed_jobs": 1123,
+        "udt_users": 12,
+        "udt_first_time_users": 5,
+        "udt_tools": 118,
+        "udt_reused_tools": 64,
+        "udt_core_hours": 5156.76
       }
     }
   ],
@@ -4263,6 +4493,19 @@
       "2026-09",
       "2026-10",
       "2026-11"
+    ],
+    "distinct_tools": [
+      1319,
+      1255,
+      1322,
+      1400,
+      1402,
+      1335,
+      1311,
+      1362,
+      1328,
+      1395,
+      1341
     ],
     "entries": [
       {
@@ -4643,354 +4886,6 @@
         ]
       },
       {
-        "id": "brc-anchor-prep",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          371,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          10.2,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-chain-stitch-id",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          84,
-          465,
-          18
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0.4,
-          1.6,
-          0.1
-        ]
-      },
-      {
-        "id": "brc-dustmasker-bed3",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          34,
-          1135,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          15,
-          374.6,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-fasta-uppercase",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          38,
-          1140,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0.2,
-          20.1,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-fastan-bed",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          27,
-          913,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0.1,
-          1.3,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-fastan-gdb",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          27,
-          1132,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0.2,
-          2.5,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-fastan-scan",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          27,
-          942,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          2.4,
-          65.7,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-lc-classify",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          98,
-          3397,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          2.1,
-          54.2,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-masking-row",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          23,
-          914,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0.1,
-          0.8,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-samtools-faidx",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          64,
-          2515,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0.3,
-          28.5,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-tantan-bed3",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          33,
-          1133,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          19.4,
-          518.4,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "brc-windowmasker-bed3",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          33,
-          1133,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          15.5,
-          385.5,
-          0,
-          0
-        ]
-      },
-      {
         "id": "cat1",
         "jobs": [
           2661,
@@ -5000,7 +4895,7 @@
           1730,
           9214,
           2197,
-          5758,
+          5753,
           2666,
           2372,
           1559
@@ -5017,35 +4912,6 @@
           9.6,
           10.8,
           6.5
-        ]
-      },
-      {
-        "id": "cg-softmask-to-bed",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          452,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          6.6,
-          0,
-          0
         ]
       },
       {
@@ -5075,557 +4941,6 @@
           1.8,
           2.7,
           1.5
-        ]
-      },
-      {
-        "id": "compbiobench-borzoi-rnaseq-cpu-1784343894",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          32.5,
-          0,
-          0,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "compbiobench-container-pilot-encode-atac-pipeline-q1-20260718t191711z",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          123.9,
-          0,
-          0,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "compbiobench-container-pilot-huggingface-entropy-q1-20260718t192304z",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          68.7,
-          0,
-          0,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "crypto_bam_qc",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          43,
-          548
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          22.5,
-          158.7
-        ]
-      },
-      {
-        "id": "crypto_callable_bed",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          516
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          43.3
-        ]
-      },
-      {
-        "id": "crypto_cds_check",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          590
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          3.6
-        ]
-      },
-      {
-        "id": "crypto_competitive_map",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          75,
-          2095
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          170.8,
-          2065.9
-        ]
-      },
-      {
-        "id": "crypto_consensus_masked",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          689
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          5.2
-        ]
-      },
-      {
-        "id": "crypto_depth_cap",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1241
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          453.9
-        ]
-      },
-      {
-        "id": "crypto_extract_target",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          75,
-          2086
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          75.3,
-          749.4
-        ]
-      },
-      {
-        "id": "crypto_fastp",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          867,
-          1148
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          88.2,
-          74.5
-        ]
-      },
-      {
-        "id": "crypto_fastq_verify",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          876,
-          1145
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          53.7,
-          57.2
-        ]
-      },
-      {
-        "id": "crypto_gatk_hc_gvcf",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          438
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          367.2
-        ]
-      },
-      {
-        "id": "crypto_kraken_filter",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          847,
-          1274
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          36.4,
-          221.3
-        ]
-      },
-      {
-        "id": "crypto_map_fixmate",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          51,
-          482
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          41.1,
-          94.4
-        ]
-      },
-      {
-        "id": "crypto_merge_markdup",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          43,
-          534
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          6.5,
-          33.5
-        ]
-      },
-      {
-        "id": "crypto_orthofinder_full",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          13
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          312.5
-        ]
-      },
-      {
-        "id": "crypto_ploidy_assert",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          2,
-          539
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          5.4
-        ]
-      },
-      {
-        "id": "crypto_pyscript_run",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          920
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          35.8
         ]
       },
       {
@@ -5687,64 +5002,6 @@
         ]
       },
       {
-        "id": "encode_atac_v223_preflight",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          2,
-          0,
-          0,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          39.3,
-          0,
-          0,
-          0,
-          0
-        ]
-      },
-      {
-        "id": "esm2-embed",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          6,
-          0,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          74.3,
-          0,
-          0,
-          0
-        ]
-      },
-      {
         "id": "export_remote",
         "jobs": [
           163,
@@ -5771,122 +5028,6 @@
           138.9,
           80.6,
           39
-        ]
-      },
-      {
-        "id": "foundry_atacseq_bwa_mem",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          55,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          57.6,
-          0
-        ]
-      },
-      {
-        "id": "foundry_atacseq_coverage",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          135,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          159.6,
-          0
-        ]
-      },
-      {
-        "id": "gt-growler-lastz-lav",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          740,
-          6322,
-          63
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          700.9,
-          4468,
-          202.9
-        ]
-      },
-      {
-        "id": "gt-ucsc-lavtopsl",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          740,
-          6322,
-          63
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          8.4,
-          47,
-          1.8
         ]
       },
       {
@@ -5948,64 +5089,6 @@
         ]
       },
       {
-        "id": "ketos_benchmark_1core_16384mib_gpu",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          6,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          380.4,
-          0
-        ]
-      },
-      {
-        "id": "ketos_container_smoke",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          9,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          87.7,
-          0
-        ]
-      },
-      {
         "id": "param_value_from_file",
         "jobs": [
           1408,
@@ -6061,35 +5144,6 @@
           0.4,
           15.3,
           0.3
-        ]
-      },
-      {
-        "id": "ruiz_tn5_fragment_extractor",
-        "jobs": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          20,
-          4,
-          0,
-          0
-        ],
-        "core_hours": [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          39.4,
-          17.3,
-          0,
-          0
         ]
       },
       {
@@ -16907,6 +15961,35 @@
           6489.5,
           3701,
           10670.3
+        ]
+      },
+      {
+        "id": "toolshed.g2.bx.psu.edu/repos/iuc/miniprot/miniprot",
+        "jobs": [
+          1,
+          5,
+          49,
+          47,
+          1,
+          5,
+          91,
+          60,
+          79,
+          280,
+          51
+        ],
+        "core_hours": [
+          0,
+          0.1,
+          7.4,
+          11.7,
+          0,
+          1.7,
+          4.1,
+          33.4,
+          20.2,
+          54.6,
+          1.7
         ]
       },
       {
