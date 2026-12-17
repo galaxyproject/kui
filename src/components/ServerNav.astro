@@ -36,3 +36,25 @@ const links = [
     ))
   }
 </nav>
+
+<script>
+  // The selected range lives in the page URL, which the dashboard rewrites as
+  // it changes; links are refreshed just before use so the next server opens
+  // on the same months. Pointer and focus events also cover opening a link in
+  // a new tab.
+  const nav = document.querySelector('nav[aria-label="Servers"]');
+  const carryRange = () => {
+    const current = new URLSearchParams(window.location.search);
+    for (const link of nav?.querySelectorAll('a') ?? []) {
+      const target = new URL(link.href);
+      for (const key of ['from', 'to']) {
+        const value = current.get(key);
+        if (value) target.searchParams.set(key, value);
+        else target.searchParams.delete(key);
+      }
+      link.href = target.toString();
+    }
+  };
+  nav?.addEventListener('pointerdown', carryRange);
+  nav?.addEventListener('focusin', carryRange);
+</script>

@@ -139,7 +139,7 @@ const serverRows = computed(() =>
       id: server.id,
       name: server.name,
       color: server.color,
-      href: withBase(`/${server.id}/`),
+      href: withBase(`/${server.id}/?${new URLSearchParams({ from: range.value.from, to: range.value.to })}`),
       registered: latest(inRange, 'total_registered')?.value ?? null,
       engaged: inMonth('engaged'),
       jobs: inMonth('month_jobs'),
